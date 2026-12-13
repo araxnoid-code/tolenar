@@ -86,4 +86,5 @@ name = "tolenar"
 version = "0.0.1"
 dependencies = [
  "ndarray",
+ "num-traits",
 ]
