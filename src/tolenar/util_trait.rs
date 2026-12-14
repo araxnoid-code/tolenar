@@ -1,4 +1,6 @@
-use ndarray::{Array, Array2, ArrayBase, Dim, Dimension, ShapeBuilder};
+use std::task;
+
+use ndarray::{Array, Array2, ArrayBase, Dim, Dimension, RawData, ShapeBuilder};
 use num_traits::Zero;
 
 pub trait GradientAble {
@@ -14,12 +16,26 @@ pub trait GetShape {
     fn get_shape(&self) -> Self::Shape;
 }
 
-impl<F> GetShape for Array2<F> {
-    type Shape = [usize; 2];
+impl<F, const N: usize> GetShape for Array<F, Dim<[usize; N]>>
+where
+    Dim<[usize; N]>: Dimension,
+{
+    type Shape = [usize; N];
 
     fn get_shape(&self) -> Self::Shape {
         ArrayBase::shape(&self).try_into().unwrap()
     }
+}
+
+pub trait GradientType {
+    type G;
+}
+
+impl<Repr, F, D> GradientType for ArrayBase<Repr, Dim<D>, F>
+where
+    Repr: RawData<Elem = F>,
+{
+    type G = Array<F, Dim<D>>;
 }
 
 impl<F, D> GradientAble for Array<F, Dim<D>>
@@ -35,4 +51,11 @@ where
     {
         Array::<F, Dim<D>>::zeros(shape)
     }
+}
+
+pub trait GetGradient {
+    type Gradient;
+    fn get_gradient(&self) -> Option<&Self::Gradient>;
+
+    fn get_gradient_mut(&mut self) -> Option<&mut Self::Gradient>;
 }
