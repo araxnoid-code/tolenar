@@ -1,68 +1,161 @@
-use std::ops::AddAssign;
+use std::ops::Add;
 
-use ndarray::{
-    Array, Array2, Array3, ArrayBase, ArrayView, ArrayView2, ArrayView3, Dim, Dimension, OwnedRepr,
-    ShapeBuilder, s,
-};
+use ndarray::{Array, Array2, ArrayBase, ArrayRef, Dim, Dimension, RawData, ShapeBuilder};
 use num_traits::Zero;
-use tolenar::{AddTool, Backward, BottomTool, Forward, GetGradient, WrapTool};
 
 fn main() {
-    let arr = Array2::from_shape_vec([2, 2], vec![1., 1., 1., 1.]).unwrap();
-    let sequence = AddTool::new(arr.view());
+    let seq = AddTool::new(Array2::<f32>::ones([2, 2]), Array2::<f32>::ones([2, 2]));
+    let val = Array2::<f32>::ones([2, 2]);
+    let seq = AddTool::new(seq, val.view());
+    let mut seq = AddTool::new(seq, Array2::<f32>::ones([2, 2]));
 
-    let sequence = sequence.then(AddTool::new(
-        Array2::from_shape_vec([2, 2], vec![2., 2., 2., 2.]).unwrap(),
-    ));
-    //
-    //     let sequence = sequence.then(AddTool::new::<Array2<f32>>(
-    //         Array2::from_shape_vec([2, 2], vec![3., 3., 3., 3.]).unwrap(),
-    //     ));
-
-    let mut sequence = sequence.then(WrapTool::new::<Array2<f32>, ArrayView2<f32>, Array2<f32>>(
-        AddTool::new(Array2::from_shape_vec([2, 1], vec![4., 4.]).unwrap()),
-        |tool, input| {
-            // SLICE
-            let broadcasted = input.slice(s![.., 1..2]);
-            tool.forward(broadcasted)
-        },
-        |tool, input, prev_gradient| {
-            prev_gradient
-                .slice_mut(s![.., 1..2])
-                .add_assign(tool.get_gradient().unwrap());
-        },
-    ));
-
-    // println!("{:?}", sequence);
-    let result = Forward::forward(
-        &mut sequence,
-        Array2::<f32>::from_shape_vec([1, 2], vec![0., 0.]).unwrap(),
-    );
-
-    println!("{}", result);
-    //
-    // Backward::fit(
-    //     &mut sequence,
-    //     &Array2::<f32>::from_shape_vec([1, 2], vec![0., 0.]).unwrap(),
-    //     None,
-    // );
-    //     println!("=========\n{:?}", sequence);
-    //
-    //     println!("{}", result);
+    let a = seq.predict();
 }
 
-pub struct Test<'a, V, G, B> {
-    value: V,
-    gradient: G,
-    borrow: &'a mut B,
+//
+pub trait NDArrayGradientAble {
+    type D;
+    type Out;
+
+    fn new_zeros<Sh>(sh: Sh) -> Self::Out
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>;
 }
 
-impl Test<'_, ArrayView2<'_, f32>, Array2<f32>, Array2<f32>> {
-    pub fn other(&mut self) -> Test<'_, ArrayView2<'_, f32>, Array2<f32>, Array2<f32>> {
-        Test {
-            value: self.value.view(),
-            gradient: Array2::zeros([1, 1]),
-            borrow: &mut self.gradient,
+impl<F, D> NDArrayGradientAble for Array<F, Dim<D>>
+where
+    F: Zero + Clone,
+    Dim<D>: Dimension,
+{
+    type D = D;
+    type Out = Self;
+    fn new_zeros<Sh>(sh: Sh) -> Self::Out
+    where
+        Sh: ShapeBuilder<Dim = Dim<D>>,
+    {
+        Self::zeros(sh)
+    }
+}
+
+pub trait NDArrayMark {
+    type F;
+    type D;
+}
+
+impl<Repr, D, F> NDArrayMark for ArrayBase<Repr, D, F>
+where
+    Repr: RawData<Elem = F>,
+{
+    type D = D;
+    type F = F;
+}
+
+pub trait NDArrayGetShape {
+    type D;
+    fn get_shape(&self) -> Self::D;
+}
+
+impl<F, const N: usize> NDArrayGetShape for Array<F, Dim<[usize; N]>>
+where
+    Dim<[usize; N]>: Dimension,
+{
+    type D = [usize; N];
+    fn get_shape(&self) -> Self::D {
+        self.shape().try_into().unwrap()
+    }
+}
+
+pub trait NDArrayGradientType {
+    type G;
+}
+
+impl<Repr, D, F> NDArrayGradientType for ArrayBase<Repr, Dim<D>, F>
+where
+    Repr: RawData<Elem = F>,
+{
+    type G = Array<F, Dim<D>>;
+}
+
+impl<Repr, F, D> Forward for ArrayBase<Repr, Dim<D>, F>
+where
+    Repr: RawData<Elem = F>,
+{
+    type Out = Self;
+
+    fn predict(&mut self) -> &Self::Out {
+        self
+    }
+}
+
+//
+pub struct PhantomType;
+pub struct BottomTool;
+
+pub struct AddTool<L, R, V, G> {
+    lhs: L,
+    rhs: R,
+    value: Option<V>,
+    grad: Option<G>,
+}
+
+impl<L, R> AddTool<L, R, PhantomType, PhantomType> {
+    pub fn new(
+        lhs: L,
+        rhs: R,
+    ) -> AddTool<
+        L,
+        R,
+        <L::Out as Add<R::Out>>::Output,
+        <<L::Out as Add<R::Out>>::Output as NDArrayGradientType>::G,
+    >
+    where
+        L: Forward,
+        R: Forward,
+        L::Out: Add<R::Out>,
+        <L::Out as Add<R::Out>>::Output: NDArrayGradientType,
+    {
+        AddTool {
+            lhs,
+            rhs,
+            value: None,
+            grad: None,
         }
     }
+}
+
+pub trait Forward {
+    type Out;
+    fn predict(&mut self) -> &Self::Out;
+}
+
+impl<L, R, G, Out> Forward for AddTool<L, R, Out, G>
+where
+    L: Forward,
+    R: Forward,
+    for<'a> &'a L::Out: Add<&'a R::Out, Output = Out>,
+    Out: NDArrayGetShape,
+    Out::D: ShapeBuilder<Dim = Dim<Out::D>>,
+    G: NDArrayGradientAble<Out = G, D = Out::D>,
+{
+    type Out = Out;
+    fn predict(&mut self) -> &Self::Out {
+        if self.value.is_none() {
+            let lhs = self.lhs.predict();
+            let rhs = self.rhs.predict();
+
+            let forward = lhs.add(rhs);
+            let gradient = G::new_zeros(forward.get_shape());
+
+            self.value = Some(forward);
+            self.grad = Some(gradient);
+        }
+
+        self.value
+            .as_ref()
+            .expect("internal error. an error in a flow that should not have a problem (trust me)")
+    }
+}
+
+pub trait Backward<PrvG> {
+    fn backward(&mut self, prev_grad: Option<PrvG>);
 }
