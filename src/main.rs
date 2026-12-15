@@ -4,10 +4,11 @@ use std::{
     rc::Rc,
 };
 
-use ndarray::{Array, Array2, ArrayBase, ArrayRef, Dim, Dimension, RawData, ShapeBuilder};
+use ndarray::Array2;
 use num_traits::Zero;
 use tolenar::{
     AddTool, Backward, BranchInit, Forward, Gradient, NDArrayGetShape, NDArrayGradientAble,
+    SharedGradient,
 };
 
 fn main() {
@@ -16,6 +17,7 @@ fn main() {
     let seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 2]));
 
     let shared = seq1.into_shared_gradient();
+
     let branch_init = BranchInit::new(shared);
 
     let seq2 = AddTool::new(branch_init.branch(), Array2::<f32>::ones([2, 2]));
@@ -30,7 +32,7 @@ fn main() {
 
     // shared.predict();
     //
-    Backward::backward(&mut seq4);
+    seq4.backward();
     // seq4.backward();
 
     println!("{:?}", seq4);
