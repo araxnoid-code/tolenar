@@ -1,5 +1,5 @@
-use ndarray::{Array, ArrayBase, Dim, Dimension, RawData, ShapeBuilder};
-use num_traits::Zero;
+use ndarray::{Array, ArrayBase, ArrayRef, Dim, Dimension, RawData, ShapeBuilder};
+use num_traits::{One, Zero};
 
 pub trait NDArrayGradientAble {
     type D;
@@ -8,11 +8,13 @@ pub trait NDArrayGradientAble {
     fn new_zeros<Sh>(sh: Sh) -> Self::Out
     where
         Sh: ShapeBuilder<Dim = Dim<Self::D>>;
+
+    fn fill_ones(&mut self);
 }
 
 impl<F, D> NDArrayGradientAble for Array<F, Dim<D>>
 where
-    F: Zero + Clone,
+    F: Zero + Clone + One,
     Dim<D>: Dimension,
 {
     type D = D;
@@ -22,6 +24,10 @@ where
         Sh: ShapeBuilder<Dim = Dim<D>>,
     {
         Self::zeros(sh)
+    }
+
+    fn fill_ones(&mut self) {
+        ArrayRef::fill(self, F::one());
     }
 }
 

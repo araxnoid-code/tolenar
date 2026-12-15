@@ -1,6 +1,6 @@
 use ndarray::{Array, ArrayBase, Dim, Dimension, RawData};
 
-use crate::Forward;
+use crate::{Backward, Forward};
 
 pub trait NDArrayMark {
     type F;
@@ -39,4 +39,13 @@ where
     fn predict(&mut self) -> &Self::Out {
         self
     }
+}
+
+impl<Repr, D, F, PrvG> Backward<PrvG> for ArrayBase<Repr, Dim<D>, F>
+where
+    Repr: RawData<Elem = F>,
+{
+    fn backward_rec(&mut self, _: Option<&PrvG>) {}
+
+    fn backward(&mut self) {}
 }

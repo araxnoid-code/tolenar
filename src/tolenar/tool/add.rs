@@ -1,14 +1,17 @@
-use std::ops::Add;
+use std::ops::{Add, AddAssign};
 
 use ndarray::{Dim, ShapeBuilder};
 
-use crate::{Forward, NDArrayGetShape, NDArrayGradientAble, NDArrayGradientType, PhantomType};
+use crate::{
+    Backward, Forward, NDArrayGetShape, NDArrayGradientAble, NDArrayGradientType, PhantomType,
+};
 
+#[derive(Debug)]
 pub struct AddTool<L, R, V, G> {
-    lhs: L,
-    rhs: R,
-    value: Option<V>,
-    grad: Option<G>,
+    pub lhs: L,
+    pub rhs: R,
+    pub value: Option<V>,
+    pub grad: Option<G>,
 }
 
 impl<L, R> AddTool<L, R, PhantomType, PhantomType> {
@@ -61,5 +64,31 @@ where
         self.value
             .as_ref()
             .expect("internal error. an error in a flow that should not have a problem (trust me)")
+    }
+}
+
+impl<L, R, V, G, PrvG> Backward<PrvG> for AddTool<L, R, V, G>
+where
+    L: Backward<G>,
+    R: Backward<G>,
+    G: NDArrayGradientAble,
+    Self: Forward<Out = PrvG>,
+    for<'a> G: AddAssign<&'a PrvG>,
+{
+    fn backward_rec(&mut self, prev_grad: Option<&PrvG>) {
+        if let Some((grad, prv_grad)) = self.grad.as_mut().zip(prev_grad) {
+            grad.add_assign(prv_grad);
+
+            self.lhs.backward_rec(Some(grad));
+            self.rhs.backward_rec(Some(grad));
+        }
+    }
+
+    fn backward(&mut self) {
+        if let Some(grad) = self.grad.as_mut() {
+            grad.fill_ones();
+            self.lhs.backward_rec(Some(grad));
+            self.rhs.backward_rec(Some(grad));
+        }
     }
 }
