@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     ops::AddAssign,
     rc::Rc,
     sync::atomic::{
@@ -24,7 +24,8 @@ pub struct BranchInit<V, T, G> {
     shared_value: Rc<Option<V>>,
     tool: Rc<RefCell<T>>,
     shared_gradient: Rc<RefCell<Option<G>>>,
-    counter: AtomicUsize,
+    branch_counter: Cell<usize>,
+    counter: Cell<usize>,
 }
 
 // BRANCH INIT
@@ -48,19 +49,19 @@ impl<'a, V, T, G> BranchInit<V, T, G> {
             shared_value: shared_value,
             shared_gradient,
             tool: Rc::new(RefCell::new(tool)),
-            counter: AtomicUsize::new(0),
+            branch_counter: Cell::new(0),
+            counter: Cell::new(0),
         }
     }
 
-    pub fn branch(&self) -> BranchTool<'_, V, T, G>
-    where
-        V: Clone,
-    {
-        self.counter.fetch_add(1, Ordering::Relaxed);
+    pub fn branch(&self) -> BranchTool<'_, V, T, G> {
+        self.branch_counter.set(self.branch_counter.get() + 1);
+        self.counter.set(self.counter.get() + 1);
         BranchTool {
             shared_value: self.shared_value.clone(),
             tool: self.tool.clone(),
             shared_grad: self.shared_gradient.clone(),
+            branch_counter: &self.branch_counter,
             counter: &self.counter,
         }
     }
@@ -72,7 +73,8 @@ pub struct BranchTool<'a, V, T, G> {
     shared_value: Rc<Option<V>>,
     tool: Rc<RefCell<T>>,
     shared_grad: Rc<RefCell<Option<G>>>,
-    counter: &'a AtomicUsize,
+    branch_counter: &'a Cell<usize>,
+    counter: &'a Cell<usize>,
 }
 
 // IMPL FORWARD
@@ -100,7 +102,9 @@ where
         }
         drop(borrow_grad);
 
-        if self.counter.fetch_sub(1, Relaxed) == 1 {
+        self.counter.update(|i| i - 1);
+        if self.counter.get() == 0 {
+            self.counter.set(self.branch_counter.get());
             self.tool.borrow_mut().backward_rec(None);
         }
     }
@@ -113,7 +117,9 @@ where
             }
             drop(borrow_grad);
 
-            if self.counter.fetch_sub(1, Relaxed) == 1 {
+            self.counter.update(|i| i - 1);
+            if self.counter.get() == 0 {
+                self.counter.set(self.branch_counter.get());
                 self.tool.borrow_mut().backward_rec(None);
             }
         }
