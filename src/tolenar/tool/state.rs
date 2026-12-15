@@ -1,2 +1,2 @@
-pub struct PhantomType;
+pub struct BlackType;
 pub struct BottomTool;

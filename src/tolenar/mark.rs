@@ -1,4 +1,4 @@
-use ndarray::{Array, ArrayBase, Dim, Dimension, RawData};
+use ndarray::{ArcArray, Array, ArrayBase, Dim, Dimension, RawData};
 
 use crate::{Backward, Forward};
 
@@ -30,6 +30,16 @@ where
     }
 }
 
+impl<F, const N: usize> NDArrayGetShape for ArcArray<F, Dim<[usize; N]>>
+where
+    Dim<[usize; N]>: Dimension,
+{
+    type D = [usize; N];
+    fn get_shape(&self) -> Self::D {
+        self.shape().try_into().unwrap()
+    }
+}
+
 impl<Repr, F, D> Forward for ArrayBase<Repr, Dim<D>, F>
 where
     Repr: RawData<Elem = F>,
@@ -48,4 +58,21 @@ where
     fn backward_rec(&mut self, _: Option<&PrvG>) {}
 
     fn backward(&mut self) {}
+}
+
+pub trait NDArrayToArc {
+    type Out;
+    fn to_arc(&self) -> Self::Out;
+}
+
+impl<D, F> NDArrayToArc for Array<F, Dim<D>>
+where
+    F: Clone,
+    Dim<D>: Dimension,
+{
+    type Out = ArcArray<F, Dim<D>>;
+
+    fn to_arc(&self) -> Self::Out {
+        Array::to_shared(self)
+    }
 }

@@ -1,11 +1,12 @@
+use std::{cell::RefCell, rc::Rc};
+
 use ndarray::{Array, ArrayBase, ArrayRef, Dim, Dimension, RawData, ShapeBuilder};
 use num_traits::{One, Zero};
 
 pub trait NDArrayGradientAble {
     type D;
-    type Out;
 
-    fn new_zeros<Sh>(sh: Sh) -> Self::Out
+    fn new_zeros<Sh>(&mut self, sh: Sh)
     where
         Sh: ShapeBuilder<Dim = Dim<Self::D>>;
 
@@ -18,17 +19,14 @@ where
     Dim<D>: Dimension,
 {
     type D = D;
-    type Out = Self;
-    fn new_zeros<Sh>(sh: Sh) -> Self::Out
+
+    fn new_zeros<Sh>(&mut self, _: Sh)
     where
-        Sh: ShapeBuilder<Dim = Dim<D>>,
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>,
     {
-        Self::zeros(sh)
     }
 
-    fn fill_ones(&mut self) {
-        ArrayRef::fill(self, F::one());
-    }
+    fn fill_ones(&mut self) {}
 }
 
 pub trait NDArrayGradientType {
@@ -40,4 +38,56 @@ where
     Repr: RawData<Elem = F>,
 {
     type G = Array<F, Dim<D>>;
+}
+
+#[derive(Debug)]
+pub struct Gradient<G> {
+    pub grad: Option<G>,
+}
+
+impl<F, D> NDArrayGradientAble for Gradient<Array<F, Dim<D>>>
+where
+    F: Zero + Clone + One,
+    Dim<D>: Dimension,
+{
+    type D = D;
+
+    fn new_zeros<Sh>(&mut self, sh: Sh)
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>,
+    {
+        self.grad = Some(Array::zeros(sh));
+    }
+
+    fn fill_ones(&mut self) {
+        if let Some(grad) = self.grad.as_mut() {
+            ArrayRef::fill(grad, F::one());
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct SharedGradient<G> {
+    pub grad: Rc<RefCell<Option<G>>>,
+}
+
+impl<F, D> NDArrayGradientAble for SharedGradient<Array<F, Dim<D>>>
+where
+    F: Zero + Clone + One,
+    Dim<D>: Dimension,
+{
+    type D = D;
+
+    fn new_zeros<Sh>(&mut self, sh: Sh)
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>,
+    {
+        *self.grad.borrow_mut() = Some(Array::zeros(sh));
+    }
+
+    fn fill_ones(&mut self) {
+        if let Some(grad) = self.grad.borrow_mut().as_mut() {
+            ArrayRef::fill(grad, F::one());
+        }
+    }
 }
