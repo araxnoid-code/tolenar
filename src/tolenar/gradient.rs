@@ -5,10 +5,17 @@ use num_traits::{One, Zero};
 
 pub trait NDArrayGradientAble {
     type D;
+    type Grad;
 
     fn new_zeros<Sh>(&mut self, sh: Sh)
     where
         Sh: ShapeBuilder<Dim = Dim<Self::D>>;
+
+    fn new_ones<Sh>(&mut self, sh: Sh)
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>;
+
+    fn new_from(&mut self, from: Self::Grad);
 
     fn fill_ones(&mut self);
 }
@@ -19,12 +26,21 @@ where
     Dim<D>: Dimension,
 {
     type D = D;
+    type Grad = Self;
 
     fn new_zeros<Sh>(&mut self, _: Sh)
     where
         Sh: ShapeBuilder<Dim = Dim<Self::D>>,
     {
     }
+
+    fn new_ones<Sh>(&mut self, sh: Sh)
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>,
+    {
+    }
+
+    fn new_from(&mut self, _: Self) {}
 
     fn fill_ones(&mut self) {}
 }
@@ -51,12 +67,24 @@ where
     Dim<D>: Dimension,
 {
     type D = D;
+    type Grad = Array<F, Dim<Self::D>>;
 
     fn new_zeros<Sh>(&mut self, sh: Sh)
     where
         Sh: ShapeBuilder<Dim = Dim<Self::D>>,
     {
         self.grad = Some(Array::zeros(sh));
+    }
+
+    fn new_ones<Sh>(&mut self, sh: Sh)
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>,
+    {
+        self.grad = Some(Array::ones(sh));
+    }
+
+    fn new_from(&mut self, from: Self::Grad) {
+        self.grad = Some(from);
     }
 
     fn fill_ones(&mut self) {
@@ -77,12 +105,24 @@ where
     Dim<D>: Dimension,
 {
     type D = D;
+    type Grad = Array<F, Dim<D>>;
 
     fn new_zeros<Sh>(&mut self, sh: Sh)
     where
         Sh: ShapeBuilder<Dim = Dim<Self::D>>,
     {
         *self.grad.borrow_mut() = Some(Array::zeros(sh));
+    }
+
+    fn new_ones<Sh>(&mut self, sh: Sh)
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>,
+    {
+        *self.grad.borrow_mut() = Some(Array::ones(sh));
+    }
+
+    fn new_from(&mut self, from: Self::Grad) {
+        *self.grad.borrow_mut() = Some(from);
     }
 
     fn fill_ones(&mut self) {

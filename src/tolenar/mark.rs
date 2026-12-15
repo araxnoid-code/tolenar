@@ -1,4 +1,5 @@
-use ndarray::{ArcArray, Array, ArrayBase, Dim, Dimension, RawData};
+use ndarray::{ArcArray, Array, ArrayBase, Dim, Dimension, RawData, ShapeBuilder};
+use num_traits::Zero;
 
 use crate::{Backward, Forward};
 
@@ -55,7 +56,7 @@ impl<Repr, D, F, PrvG> Backward<PrvG> for ArrayBase<Repr, Dim<D>, F>
 where
     Repr: RawData<Elem = F>,
 {
-    fn backward_rec(&mut self, _: Option<&PrvG>) {}
+    fn backward_rec(&mut self, _: Option<PrvG>) {}
 
     fn backward(&mut self) {}
 }
@@ -74,5 +75,28 @@ where
 
     fn to_arc(&self) -> Self::Out {
         Array::to_shared(self)
+    }
+}
+
+pub trait NDArrayInit {
+    type D;
+    type Out;
+    fn new_zeros<Sh>(sh: Sh) -> Self::Out
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>;
+}
+
+impl<F, D> NDArrayInit for Array<F, Dim<D>>
+where
+    F: Clone + Zero,
+    Dim<D>: Dimension,
+{
+    type D = D;
+    type Out = Self;
+    fn new_zeros<Sh>(sh: Sh) -> Self::Out
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>,
+    {
+        Array::zeros(sh)
     }
 }

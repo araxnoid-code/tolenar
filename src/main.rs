@@ -11,23 +11,27 @@ use tolenar::{
 };
 
 fn main() {
+    // let another = shared.to_shared();
     let seq1 = AddTool::new(Array2::<f32>::ones([2, 2]), Array2::<f32>::ones([2, 2]));
-    let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 2]));
-    //     let seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 2]));
-    //     let shared = seq1.into_shared_gradient();
-    //     let branch_init = BranchInit::new(shared);
-    //
-    //     let seq2 = AddTool::new(branch_init.branch(), Array2::<f32>::ones([2, 2]));
-    //     let seq2 = AddTool::new(seq2, Array2::<f32>::ones([2, 2]));
-    //
-    //     let seq3 = AddTool::new(branch_init.branch(), Array2::<f32>::ones([2, 2]));
-    //     let seq3 = AddTool::new(seq3, Array2::<f32>::ones([2, 2]));
-    //
-    //     let mut seq4 = AddTool::new(seq2, seq3);
-    //     let predict = seq4.predict();
-    // println!("{}", predict);
+    let seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 2]));
 
-    Backward::backward(&mut seq1);
+    let shared = seq1.into_shared_gradient();
+    let branch_init = BranchInit::new(shared);
 
-    println!("{:?}", seq1);
+    let seq2 = AddTool::new(branch_init.branch(), Array2::<f32>::ones([2, 2]));
+    let seq2 = AddTool::new(seq2, Array2::<f32>::ones([2, 2]));
+
+    let seq3 = AddTool::new(branch_init.branch(), Array2::<f32>::ones([2, 2]));
+    let seq3 = AddTool::new(seq3, Array2::<f32>::ones([2, 2]));
+
+    let mut seq4 = AddTool::new(seq2, seq3);
+    let predict = seq4.predict();
+    println!("{}", predict);
+
+    // shared.predict();
+    //
+    Backward::backward(&mut seq4);
+    // seq4.backward();
+
+    println!("{:?}", seq4);
 }

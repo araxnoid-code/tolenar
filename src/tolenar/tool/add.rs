@@ -1,8 +1,4 @@
-use std::{
-    cell::RefCell,
-    ops::{Add, AddAssign},
-    rc::Rc,
-};
+use std::{cell::RefCell, fmt::Debug, ops::Add, rc::Rc};
 
 use ndarray::{Dim, ShapeBuilder};
 
@@ -68,7 +64,6 @@ where
 
             let forward = lhs.add(rhs);
 
-            self.grad.new_zeros(forward.get_shape());
             self.value = Some(forward);
         }
 
@@ -79,54 +74,62 @@ where
 }
 
 // IMPL BACKWARD
-impl<L, R, V, G, PrvG> Backward<PrvG> for AddTool<L, R, V, Gradient<G>>
+impl<L, R, V, G> Backward<G> for AddTool<L, R, V, Gradient<G>>
 where
     L: Backward<G>,
     R: Backward<G>,
-    G: NDArrayGradientAble,
-    Self: Forward<Out = PrvG>,
-    for<'a> G: AddAssign<&'a PrvG>,
+    G: NDArrayGradientAble + Clone,
+    V: NDArrayGetShape,
+    V::D: ShapeBuilder<Dim = Dim<V::D>>,
+    Gradient<G>: NDArrayGradientAble<Grad = G, D = V::D>,
 {
-    fn backward_rec(&mut self, prev_grad: Option<&PrvG>) {
-        if let Some((grad, prv_grad)) = self.grad.grad.as_mut().zip(prev_grad) {
-            grad.add_assign(prv_grad);
+    fn backward_rec(&mut self, prev_grad: Option<G>) {
+        if let Some(prv_grad) = prev_grad {
+            self.grad.grad = Some(prv_grad);
 
-            self.lhs.backward_rec(Some(grad));
-            self.rhs.backward_rec(Some(grad));
+            if let Some(grad) = self.grad.grad.as_ref() {
+                self.lhs.backward_rec(Some(grad.clone()));
+                self.rhs.backward_rec(Some(grad.clone()));
+            }
         }
     }
 
     fn backward(&mut self) {
-        if let Some(grad) = self.grad.grad.as_mut() {
-            grad.fill_ones();
-            self.lhs.backward_rec(Some(grad));
-            self.rhs.backward_rec(Some(grad));
+        if let Some(value) = self.value.as_ref() {
+            self.grad.new_ones(value.get_shape());
+            if let Some(grad) = self.grad.grad.as_mut() {
+                self.lhs.backward_rec(Some(grad.clone()));
+                self.rhs.backward_rec(Some(grad.clone()));
+            }
         }
     }
 }
 
-impl<L, R, V, G, PrvG> Backward<PrvG> for AddTool<L, R, V, SharedGradient<G>>
+impl<L, R, V, G> Backward<G> for AddTool<L, R, V, SharedGradient<G>>
 where
     L: Backward<G>,
     R: Backward<G>,
-    G: NDArrayGradientAble,
-    Self: Forward<Out = PrvG>,
-    for<'a> G: AddAssign<&'a PrvG>,
+    G: NDArrayGradientAble + Clone,
+    V: NDArrayGetShape,
+    V::D: ShapeBuilder<Dim = Dim<V::D>>,
+    SharedGradient<G>: NDArrayGradientAble<D = V::D, Grad = G>,
 {
-    fn backward_rec(&mut self, prev_grad: Option<&PrvG>) {
-        if let Some((grad, prv_grad)) = self.grad.grad.borrow_mut().as_mut().zip(prev_grad) {
-            grad.add_assign(prv_grad);
-
-            self.lhs.backward_rec(Some(grad));
-            self.rhs.backward_rec(Some(grad));
+    fn backward_rec(&mut self, _: Option<G>) {
+        if let Some(grad) = self.grad.grad.borrow().as_ref() {
+            self.lhs.backward_rec(Some(grad.clone()));
+            self.rhs.backward_rec(Some(grad.clone()));
         }
     }
 
     fn backward(&mut self) {
+        if let Some(value) = self.value.as_ref() {
+            self.grad.new_ones(value.get_shape());
+        }
+
         if let Some(grad) = self.grad.grad.borrow_mut().as_mut() {
             grad.fill_ones();
-            self.lhs.backward_rec(Some(grad));
-            self.rhs.backward_rec(Some(grad));
+            self.lhs.backward_rec(Some(grad.clone()));
+            self.rhs.backward_rec(Some(grad.clone()));
         }
     }
 }
