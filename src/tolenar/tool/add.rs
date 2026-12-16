@@ -24,8 +24,8 @@ pub struct AddTool<L, R, V, Grad> {
 impl<L, R> AddTool<L, R, BlackType, BlackType> {
     pub fn new<V, G>(lhs: L, rhs: R) -> AddTool<L, R, Value<V>, Gradient<G>>
     where
-        L: Forward,
-        R: Forward,
+        L: Forward<'static>,
+        R: Forward<'static>,
         for<'a> &'a L::Out: Add<&'a R::Out, Output = V>,
         V: NDArrayGradientType<G = G>,
     {
@@ -54,17 +54,18 @@ impl<L, R, V, G> AddTool<L, R, Value<V>, Gradient<G>> {
 }
 
 // IMPL FORWARD
-impl<L, R, G, V, Out> Forward for AddTool<L, R, V, G>
+impl<L, R, G, V, LOut, ROut, Out> Forward<'_> for AddTool<L, R, V, G>
 where
     V: ValueAble<Value = Out> + Deref<Target = Option<Out>>,
-    L: Forward,
-    R: Forward,
-    for<'a> &'a L::Out: Add<&'a R::Out, Output = Out>,
+    for<'a> L: Forward<'a, Out = LOut>,
+    for<'a> R: Forward<'a, Out = ROut>,
+    for<'a> &'a LOut: Add<&'a ROut, Output = Out>,
     Out: NDArrayGetShape,
     Out::D: ShapeBuilder<Dim = Dim<Out::D>>,
     G: NDArrayGradientAble<D = Out::D>,
 {
     type Out = Out;
+
     fn predict(&mut self) -> &Self::Out {
         if self.value.is_none() {
             let lhs = self.lhs.predict();

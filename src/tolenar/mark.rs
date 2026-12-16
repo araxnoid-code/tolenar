@@ -1,4 +1,7 @@
-use ndarray::{ArcArray, Array, ArrayBase, Dim, Dimension, RawData, ShapeBuilder};
+use ndarray::{
+    ArcArray, Array, ArrayBase, ArrayRef, ArrayView, Dim, Dimension, IntoDimension, RawData,
+    ShapeBuilder,
+};
 use num_traits::Zero;
 
 use crate::{Backward, Forward};
@@ -41,7 +44,7 @@ where
     }
 }
 
-impl<Repr, F, D> Forward for ArrayBase<Repr, Dim<D>, F>
+impl<Repr, F, D> Forward<'_> for ArrayBase<Repr, Dim<D>, F>
 where
     Repr: RawData<Elem = F>,
 {
@@ -98,5 +101,66 @@ where
         Sh: ShapeBuilder<Dim = Dim<Self::D>>,
     {
         Array::zeros(sh)
+    }
+}
+
+pub trait NDArrayPemute {
+    type Out<'a>
+    where
+        Self: 'a;
+    type D;
+    fn permute<A>(&self, axes: A) -> Self::Out<'_>
+    where
+        A: IntoDimension<Dim = Dim<Self::D>>;
+}
+
+impl<F, D> NDArrayPemute for Array<F, Dim<D>>
+where
+    Dim<D>: Dimension,
+{
+    type D = D;
+    type Out<'a>
+        = ArrayView<'a, F, Dim<D>>
+    where
+        Self: 'a;
+    fn permute<A>(&self, axes: A) -> Self::Out<'_>
+    where
+        A: IntoDimension<Dim = Dim<Self::D>>,
+    {
+        ArrayRef::view(self).permuted_axes(axes)
+    }
+}
+
+impl<F, D> NDArrayPemute for ArrayView<'_, F, Dim<D>>
+where
+    Dim<D>: Dimension,
+{
+    type D = D;
+    type Out<'a>
+        = ArrayView<'a, F, Dim<D>>
+    where
+        Self: 'a;
+    fn permute<A>(&self, axes: A) -> Self::Out<'_>
+    where
+        A: IntoDimension<Dim = Dim<Self::D>>,
+    {
+        ArrayRef::view(self).permuted_axes(axes)
+    }
+}
+
+impl<F, D> NDArrayPemute for ArcArray<F, Dim<D>>
+where
+    Dim<D>: Dimension,
+{
+    type D = D;
+    type Out<'a>
+        = ArrayView<'a, F, Dim<D>>
+    where
+        Self: 'a;
+    fn permute<A>(&self, axes: A) -> Self::Out<'_>
+    where
+        A: IntoDimension<Dim = Dim<Self::D>>,
+    {
+        ArrayRef::view(self).permuted_axes(axes)
     }
 }

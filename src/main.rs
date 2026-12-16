@@ -1,26 +1,39 @@
-use ndarray::Array2;
-use tolenar::{AddTool, Backward, BranchInit, Forward};
+use ndarray::{
+    ArcArray, Array, Array2, ArrayBase, ArrayD, ArrayRef, ArrayView, Dim, Dimension, IntoDimension,
+    OwnedRepr,
+};
+use tolenar::{AddTool, Backward, BranchInit, Forward, NDArrayPemute, PermuteTool};
 
 fn main() {
-    let seq1 = AddTool::new(Array2::<f32>::zeros([2, 2]), Array2::<f32>::ones([2, 2]));
-    let seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 2]));
+    let seq1 = AddTool::new(Array2::<f32>::zeros([2, 4]), Array2::<f32>::ones([2, 4]));
+    let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 4]));
+    let mut seq1 = PermuteTool::new(seq1, [1, 0]);
+    let mut seq1 = PermuteTool::new(seq1, [1, 0]);
+    let mut seq1 = PermuteTool::new(seq1, [1, 0]);
 
-    let shared = seq1.into_shared_gradient();
+    println!("{}", Forward::predict(&mut seq1));
+    // seq1.predict();
+    // seq1.backward();
+    //
+    //     let shared = seq1.into_shared_gradient();
+    //
+    //     let branch_init = BranchInit::new(shared);
+    //
+    //     let seq2 = AddTool::new(branch_init.branch(), Array2::<f32>::ones([2, 2]));
+    //     let seq2 = AddTool::new(seq2, Array2::<f32>::ones([2, 2]));
+    //
+    //     let seq3 = AddTool::new(branch_init.branch(), Array2::<f32>::ones([2, 2]));
+    //     let seq3 = AddTool::new(seq3, Array2::<f32>::ones([2, 2]));
+    //
+    //     let seq4 = AddTool::new(seq2, seq3);
+    //
+    //     let mut seq5 = AddTool::new(seq4, branch_init.branch());
+    //
+    //     seq5.predict();
+    //     seq5.backward();
+    //
+    //     println!("{:?}", seq5);
 
-    let branch_init = BranchInit::new(shared);
-
-    let seq2 = AddTool::new(branch_init.branch(), Array2::<f32>::ones([2, 2]));
-    let seq2 = AddTool::new(seq2, Array2::<f32>::ones([2, 2]));
-
-    let seq3 = AddTool::new(branch_init.branch(), Array2::<f32>::ones([2, 2]));
-    let seq3 = AddTool::new(seq3, Array2::<f32>::ones([2, 2]));
-
-    let seq4 = AddTool::new(seq2, seq3);
-
-    let mut seq5 = AddTool::new(seq4, branch_init.branch());
-
-    seq5.predict();
-    seq5.backward();
-
-    println!("{:?}", seq5);
+    // let array = ArrayD::<f32>::zeros(vec![2, 2]);
+    // let permute = array.permute(vec![1, 2, 0]);
 }
