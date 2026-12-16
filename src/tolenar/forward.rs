@@ -1,5 +1,5 @@
-pub trait Forward<'a> {
+pub trait Forward {
     type Out;
 
-    fn predict(&'a mut self) -> &Self::Out;
+    fn predict(&mut self) -> &Self::Out;
 }

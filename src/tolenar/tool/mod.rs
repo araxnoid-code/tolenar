@@ -9,3 +9,6 @@ pub use branch::*;
 
 mod permute;
 pub use permute::*;
+
+mod view;
+pub use view::*;

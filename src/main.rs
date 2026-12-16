@@ -1,19 +1,23 @@
+use std::ops::AddAssign;
+
 use ndarray::{
     ArcArray, Array, Array2, ArrayBase, ArrayD, ArrayRef, ArrayView, Dim, Dimension, IntoDimension,
     OwnedRepr,
 };
-use tolenar::{AddTool, Backward, BranchInit, Forward, NDArrayPemute, PermuteTool};
+use tolenar::{AddTool, Backward, BranchInit, Forward};
 
 fn main() {
     let seq1 = AddTool::new(Array2::<f32>::zeros([2, 4]), Array2::<f32>::ones([2, 4]));
     let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 4]));
-    let mut seq1 = PermuteTool::new(seq1, [1, 0]);
-    let mut seq1 = PermuteTool::new(seq1, [1, 0]);
-    let mut seq1 = PermuteTool::new(seq1, [1, 0]);
 
-    println!("{}", Forward::predict(&mut seq1));
-    // seq1.predict();
-    // seq1.backward();
+    let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([4, 2]));
+
+    // println!("{}", Forward::predict(&mut seq1));
+    // Forward::predict(&mut seq1);
+
+    seq1.predict();
+    // Backward::backward(&mut seq1);
+    seq1.backward();
     //
     //     let shared = seq1.into_shared_gradient();
     //
@@ -34,6 +38,11 @@ fn main() {
     //
     //     println!("{:?}", seq5);
 
-    // let array = ArrayD::<f32>::zeros(vec![2, 2]);
-    // let permute = array.permute(vec![1, 2, 0]);
+    //     let mut array = ArrayD::<f32>::zeros(vec![3, 2]);
+    //     let b = ArrayD::from_shape_vec(vec![2, 3], vec![1., 2., 3., 4., 5., 6.]).unwrap();
+    //     println!("{}", b);
+    //     let mut permute = array.view_mut().permuted_axes(vec![1, 0]);
+    //
+    //     permute.add_assign(&b);
+    //     println!("{}", array);
 }

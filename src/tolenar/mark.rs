@@ -1,6 +1,6 @@
 use ndarray::{
-    ArcArray, Array, ArrayBase, ArrayRef, ArrayView, Dim, Dimension, IntoDimension, RawData,
-    ShapeBuilder,
+    ArcArray, Array, ArrayBase, ArrayRef, ArrayView, ArrayViewMut, Dim, Dimension, IntoDimension,
+    RawData, ShapeBuilder,
 };
 use num_traits::Zero;
 
@@ -44,7 +44,7 @@ where
     }
 }
 
-impl<Repr, F, D> Forward<'_> for ArrayBase<Repr, Dim<D>, F>
+impl<Repr, F, D> Forward for ArrayBase<Repr, Dim<D>, F>
 where
     Repr: RawData<Elem = F>,
 {
@@ -105,10 +105,11 @@ where
 }
 
 pub trait NDArrayPemute {
+    type D;
     type Out<'a>
     where
         Self: 'a;
-    type D;
+
     fn permute<A>(&self, axes: A) -> Self::Out<'_>
     where
         A: IntoDimension<Dim = Dim<Self::D>>;
@@ -148,6 +149,23 @@ where
     }
 }
 
+impl<F, D> NDArrayPemute for ArrayViewMut<'_, F, Dim<D>>
+where
+    Dim<D>: Dimension,
+{
+    type D = D;
+    type Out<'a>
+        = ArrayView<'a, F, Dim<D>>
+    where
+        Self: 'a;
+    fn permute<A>(&self, axes: A) -> Self::Out<'_>
+    where
+        A: IntoDimension<Dim = Dim<Self::D>>,
+    {
+        ArrayRef::view(self).permuted_axes(axes)
+    }
+}
+
 impl<F, D> NDArrayPemute for ArcArray<F, Dim<D>>
 where
     Dim<D>: Dimension,
@@ -162,5 +180,29 @@ where
         A: IntoDimension<Dim = Dim<Self::D>>,
     {
         ArrayRef::view(self).permuted_axes(axes)
+    }
+}
+
+pub trait NDArrayPemuteMut<'a> {
+    type F;
+    type D;
+    type GradMutOut;
+    fn permute_mut<A>(self, axes: A) -> Self::GradMutOut
+    where
+        A: IntoDimension<Dim = Dim<Self::D>>;
+}
+
+impl<'a, F, D> NDArrayPemuteMut<'a> for ArrayViewMut<'a, F, Dim<D>>
+where
+    Dim<D>: Dimension,
+{
+    type F = F;
+    type D = D;
+    type GradMutOut = ArrayViewMut<'a, Self::F, Dim<Self::D>>;
+    fn permute_mut<A>(self, axes: A) -> Self::GradMutOut
+    where
+        A: IntoDimension<Dim = Dim<D>>,
+    {
+        self.permuted_axes(axes)
     }
 }

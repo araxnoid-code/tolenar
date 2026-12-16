@@ -8,7 +8,7 @@ use std::{
 use ndarray::{Dim, ShapeBuilder};
 
 use crate::{
-    Backward, BlackType, BranchAble, Forward, Gradient, NDArrayGetShape, NDArrayGradientAble,
+    Backward, BlankType, BranchAble, Forward, Gradient, NDArrayGetShape, NDArrayGradientAble,
     NDArrayGradientType, SharedGradient, SharedValue, Value, ValueAble,
 };
 
@@ -21,11 +21,11 @@ pub struct AddTool<L, R, V, Grad> {
 }
 
 // METHOD
-impl<L, R> AddTool<L, R, BlackType, BlackType> {
+impl<L, R> AddTool<L, R, BlankType, BlankType> {
     pub fn new<V, G>(lhs: L, rhs: R) -> AddTool<L, R, Value<V>, Gradient<G>>
     where
-        L: Forward<'static>,
-        R: Forward<'static>,
+        L: Forward,
+        R: Forward,
         for<'a> &'a L::Out: Add<&'a R::Out, Output = V>,
         V: NDArrayGradientType<G = G>,
     {
@@ -54,11 +54,11 @@ impl<L, R, V, G> AddTool<L, R, Value<V>, Gradient<G>> {
 }
 
 // IMPL FORWARD
-impl<L, R, G, V, LOut, ROut, Out> Forward<'_> for AddTool<L, R, V, G>
+impl<L, R, G, V, LOut, ROut, Out> Forward for AddTool<L, R, V, G>
 where
     V: ValueAble<Value = Out> + Deref<Target = Option<Out>>,
-    for<'a> L: Forward<'a, Out = LOut>,
-    for<'a> R: Forward<'a, Out = ROut>,
+    L: Forward<Out = LOut>,
+    R: Forward<Out = ROut>,
     for<'a> &'a LOut: Add<&'a ROut, Output = Out>,
     Out: NDArrayGetShape,
     Out::D: ShapeBuilder<Dim = Dim<Out::D>>,

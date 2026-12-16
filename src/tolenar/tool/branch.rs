@@ -32,7 +32,7 @@ pub struct BranchInit<V, T, G> {
 impl<V, T, G> BranchInit<V, T, G> {
     pub fn new(mut tool: T) -> BranchInit<V, T, <T as BranchAble>::SharedGrad>
     where
-        for<'b> T: BranchAble<SharedGrad = G, SharedValue = V> + Forward<'b>,
+        T: BranchAble<SharedGrad = G, SharedValue = V> + Forward,
         V: NDArrayGetShape,
         V::D: ShapeBuilder<Dim = Dim<V::D>>,
         G: NDArrayInit<D = V::D, Out = G>,
@@ -77,7 +77,7 @@ pub struct BranchTool<'a, V, T, G> {
 }
 
 // IMPL FORWARD
-impl<V, T, G> Forward<'_> for BranchTool<'_, V, T, G> {
+impl<V, T, G> Forward for BranchTool<'_, V, T, G> {
     type Out = V;
 
     fn predict(&mut self) -> &Self::Out {

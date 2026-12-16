@@ -1,6 +1,8 @@
 use std::{cell::RefCell, rc::Rc};
 
-use ndarray::{Array, ArrayBase, ArrayRef, Dim, Dimension, RawData, ShapeBuilder};
+use ndarray::{
+    Array, ArrayBase, ArrayRef, ArrayView, ArrayViewMut, Dim, Dimension, RawData, ShapeBuilder,
+};
 use num_traits::{One, Zero};
 
 pub trait NDArrayGradientAble {
@@ -130,4 +132,24 @@ where
             ArrayRef::fill(grad, F::one());
         }
     }
+}
+
+pub trait NDArrayGradientMutType {
+    type GradMut<'a>
+    where
+        Self: 'a;
+}
+
+impl<F, D> NDArrayGradientMutType for Array<F, Dim<D>> {
+    type GradMut<'a>
+        = ArrayViewMut<'a, F, Dim<D>>
+    where
+        Self: 'a;
+}
+
+impl<F, D> NDArrayGradientMutType for ArrayView<'_, F, Dim<D>> {
+    type GradMut<'a>
+        = ArrayViewMut<'a, F, Dim<D>>
+    where
+        Self: 'a;
 }
