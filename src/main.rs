@@ -2,23 +2,44 @@ use std::ops::AddAssign;
 
 use ndarray::{
     ArcArray, Array, Array2, ArrayBase, ArrayD, ArrayRef, ArrayView, ArrayView2, Dim, Dimension,
-    IntoDimension, OwnedRepr,
+    IntoDimension, OwnedRepr, ViewRepr,
 };
-use tolenar::{
-    AddTool, Backward, BlankComp, BranchInit, CompForward, Forward, NDArrayPermute, PermuteComp,
-    ViewTool,
-};
+use tolenar::{AddTool, Backward, BranchInit, Forward, Permute, ViewTool};
 
 fn main() {
-    let seq1 = AddTool::new(Array2::<f32>::zeros([2, 4]), Array2::<f32>::ones([2, 4]));
-    let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 4]));
-    let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([4, 2]));
-    let a = PermuteComp::new::<ArrayView2<f32>, ArrayView2<f32>>([1, 0]);
+    let array = Array2::<f32>::zeros([2, 3]);
+    let mut grad = Array2::<f32>::zeros([2, 3]);
+
+    println!("{}", grad);
+
+    //     let permute = Permute::new([2, 2], array);
+    //
+    //     let permute = Permute::new([1, 0], permute);
+
+    let mut view = ViewTool::new(array.view(), grad.view_mut())
+        .then(|v| Permute::new([1, 0], v), |g| Permute::new([1, 0], g))
+        .then(|v| Permute::new([1, 0], v), |g| Permute::new([1, 0], g));
+
+    let backward = view.backward();
+    println!("{}", backward);
+    //
+    let mut test = Array2::<f32>::from_shape_vec([2, 3], vec![1., 2., 3., 4., 5., 6.]).unwrap();
+    println!("{}", test);
+    backward.add_assign(&test);
+    println!("{}", grad);
+    // println!("{}", view.forward());
+
+    // println!("{}", view.ba)
+
+    // let seq1 = AddTool::new(Array2::<f32>::zeros([2, 4]), Array2::<f32>::ones([2, 4]));
+    // let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 4]));
+    // let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([4, 2]));
+    // let a = PermuteComp::new::<ArrayView2<f32>, ArrayView2<f32>>([1, 0]);
     // .then(PermuteComp::new([1, 0]))
     // .then(PermuteComp::new([0, 1]))
 
-    let array_a = Array2::<f32>::zeros([2, 2]);
-    CompForward::forward(&a, &array_a.view());
+    // let array_a = Array2::<f32>::zeros([2, 2]);
+    // CompForward::forward(&a, &array_a.view());
     // test(&array_a.view(), a);
 
     // CompForward::forward(&a, &array_a.view());
