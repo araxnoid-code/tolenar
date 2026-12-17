@@ -12,3 +12,6 @@ pub use permute::*;
 
 mod view;
 pub use view::*;
+
+mod tool;
+pub use tool::*;

@@ -9,7 +9,7 @@ use ndarray::{Dim, ShapeBuilder};
 
 use crate::{
     Backward, BlankType, BranchAble, Forward, Gradient, NDArrayGetShape, NDArrayGradientAble,
-    NDArrayGradientType, SharedGradient, SharedValue, Value, ValueAble,
+    NDArrayGradientType, SharedGradient, SharedValue, ToolSetGrad, Value, ValueAble,
 };
 
 #[derive(Debug)]
@@ -155,5 +155,17 @@ impl<L, R, V, G> BranchAble for AddTool<L, R, SharedValue<V>, SharedGradient<G>>
 
     fn get_shared_gradient(&self) -> Rc<RefCell<Option<Self::SharedGrad>>> {
         self.grad.grad.clone()
+    }
+}
+
+// IMPL TOOL
+impl<L, R, V, G> ToolSetGrad for AddTool<L, R, V, G>
+where
+    G: NDArrayGradientAble + ToolSetGrad<Grad = <G as NDArrayGradientAble>::Grad>,
+{
+    type Grad = <G as NDArrayGradientAble>::Grad;
+
+    fn set_grad(&mut self, grad: Self::Grad) {
+        self.grad.set_grad(grad);
     }
 }

@@ -133,23 +133,3 @@ where
         }
     }
 }
-
-pub trait NDArrayGradientMutType {
-    type GradMut<'a>
-    where
-        Self: 'a;
-}
-
-impl<F, D> NDArrayGradientMutType for Array<F, Dim<D>> {
-    type GradMut<'a>
-        = ArrayViewMut<'a, F, Dim<D>>
-    where
-        Self: 'a;
-}
-
-impl<F, D> NDArrayGradientMutType for ArrayView<'_, F, Dim<D>> {
-    type GradMut<'a>
-        = ArrayViewMut<'a, F, Dim<D>>
-    where
-        Self: 'a;
-}

@@ -10,7 +10,7 @@ use std::{
 
 use ndarray::{Dim, ShapeBuilder};
 
-use crate::{Backward, Forward, NDArrayGetShape, NDArrayGradientAble, NDArrayInit, NDArrayToArc};
+use crate::{Backward, Forward, NDArrayGetShape, NDArrayGradientAble, NDArrayInit};
 
 // BRANCH ABLE
 pub trait BranchAble {

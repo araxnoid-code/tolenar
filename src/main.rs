@@ -1,23 +1,41 @@
 use std::ops::AddAssign;
 
 use ndarray::{
-    ArcArray, Array, Array2, ArrayBase, ArrayD, ArrayRef, ArrayView, Dim, Dimension, IntoDimension,
-    OwnedRepr,
+    ArcArray, Array, Array2, ArrayBase, ArrayD, ArrayRef, ArrayView, ArrayView2, Dim, Dimension,
+    IntoDimension, OwnedRepr,
 };
-use tolenar::{AddTool, Backward, BranchInit, Forward};
+use tolenar::{
+    AddTool, Backward, BlankComp, BranchInit, CompForward, Forward, NDArrayPermute, PermuteComp,
+    ViewTool,
+};
 
 fn main() {
     let seq1 = AddTool::new(Array2::<f32>::zeros([2, 4]), Array2::<f32>::ones([2, 4]));
     let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 4]));
-
     let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([4, 2]));
+    let a = PermuteComp::new::<ArrayView2<f32>, ArrayView2<f32>>([1, 0]);
+    // .then(PermuteComp::new([1, 0]))
+    // .then(PermuteComp::new([0, 1]))
+
+    let array_a = Array2::<f32>::zeros([2, 2]);
+    CompForward::forward(&a, &array_a.view());
+    // test(&array_a.view(), a);
+
+    // CompForward::forward(&a, &array_a.view());
+    // let a = PermuteComp::<_, Array2<f32>, _>::new([10, 20]).then(PermuteComp::new([10, 20]));
+    //     let mut view = ViewTool::new(
+    //         seq1,
+    //         PermuteComp::new([0, 1]).then(PermuteComp::new([0, 1])),
+    //     );
+    //
+    //     Forward::predict(&mut view);
 
     // println!("{}", Forward::predict(&mut seq1));
     // Forward::predict(&mut seq1);
 
-    seq1.predict();
-    // Backward::backward(&mut seq1);
-    seq1.backward();
+    // seq1.predict();
+    //
+    // seq1.backward();
     //
     //     let shared = seq1.into_shared_gradient();
     //
