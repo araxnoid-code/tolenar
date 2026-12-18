@@ -4,7 +4,7 @@ use ndarray::{
     ArcArray, Array, Array2, Array3, ArrayBase, ArrayD, ArrayRef, ArrayView, ArrayView2, Dim,
     Dimension, IntoDimension, Ix2, OwnedRepr, ViewRepr,
 };
-use tolenar::{AddTool, Backward, BranchInit, Forward, Permute, ViewTool};
+use tolenar::{AddTool, Backward, Forward, Permute, ViewForward, ViewTool};
 
 fn main() {
     let array = Array3::<f32>::zeros([2, 3, 2]);
@@ -40,8 +40,22 @@ fn main() {
     let seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 4]));
     let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([4, 2]));
 
-    seq1.predict();
-    Backward::backward(&mut seq1);
+    let mut view = ViewTool::new(seq1)
+        //
+        .then(|v| Permute::init([0, 1], v))
+        .then(|v| Permute::init([0, 1], v));
+
+    Forward::forward(&mut view);
+    // view.forward();
+    // view.view_forward();
+    // ViewForward::forward(&mut view.value);
+    // view.
+    // view.view_forward();
+
+    // ViewForward::forward(&mut view);
+
+    // Forward::forward(&mut view);
+    // println!("{}", view.);
 
     // let view = ViewTool::new(seq1);
     // let a = PermuteComp::new::<ArrayView2<f32>, ArrayView2<f32>>([1, 0]);

@@ -44,13 +44,13 @@ where
     }
 }
 
-impl<Repr, F, D> Forward for ArrayBase<Repr, Dim<D>, F>
+impl<Repr, F, D> Forward<'_> for ArrayBase<Repr, Dim<D>, F>
 where
     Repr: RawData<Elem = F>,
 {
     type Out = Self;
 
-    fn predict(&mut self) -> &Self::Out {
+    fn forward(&mut self) -> &Self::Out {
         self
     }
 }

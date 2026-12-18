@@ -1,38 +1,40 @@
 use ndarray::{Dim, Dimension, IntoDimension};
 
 use crate::{
-    Forward, NDAarrayInit, NDArrayGetShape, NDArrayGradientType, NDArrayGradientWrapAble,
-    NDArrayToView, ToolTrait, ViewBackward, ViewForward,
+    BlankType, Forward, NDAarrayInit, NDArrayGetShape, NDArrayGradientType, NDArrayViewOutput,
+    ToolTrait, ViewArrayWrapper, ViewBackward, ViewForward,
 };
 
+// pub struct Chain;
+
 pub struct ViewTool<A, T> {
-    tool: T,
-    value: A,
-    gradient: A,
+    pub tool: T,
+    pub value: A,
+    pub gradient: A,
 }
 
-impl<A, T> ViewTool<A, T> {
-    pub fn new(mut tool: T) -> ViewTool<A, T>
+impl<T> ViewTool<BlankType, T> {
+    pub fn new<'a, A, Out>(mut tool: T) -> ViewTool<ViewArrayWrapper<A, A::Out<'a>>, T>
     where
-        T: Forward + ToolTrait<Value = A>,
-        T::Out: NDArrayGradientType<G = A>,
-        A: NDAarrayInit,
+        for<'b> T: Forward<'b, Out = Out> + ToolTrait<Value = A>,
+        Out: NDArrayGradientType<G = A>,
+        A: NDAarrayInit + NDArrayViewOutput,
         Dim<A::D>: Dimension,
         A::D: IntoDimension<Dim = Dim<A::D>>,
-        T::Out: NDArrayGetShape<D = A::D>,
+        Out: NDArrayGetShape<D = A::D>,
     {
-        let pred = tool.predict();
-        let shape = pred.get_shape();
-
-        let zeros = <A as NDAarrayInit>::new_zeros(shape);
-        let view = tool.take_value().unwrap();
-        Self {
+        let shape = tool.forward().get_shape();
+        let zeros = ViewArrayWrapper::new(<A as NDAarrayInit>::new_zeros(shape));
+        let view = ViewArrayWrapper::new(tool.take_value().unwrap());
+        ViewTool {
             tool,
             gradient: zeros,
             value: view,
         }
     }
+}
 
+impl<A, T> ViewTool<A, T> {
     pub fn then<F, TA>(self, f: F) -> ViewTool<TA, T>
     where
         F: Fn(A) -> TA,
@@ -56,5 +58,17 @@ impl<A, T> ViewTool<A, T> {
         A: ViewBackward<'a>,
     {
         self.gradient.backward()
+    }
+}
+
+// IMPL Forward
+impl<'a, A, T, Out> Forward<'a> for ViewTool<A, T>
+where
+    A: ViewForward<'a, Out = Out>,
+{
+    type Out = Out;
+
+    fn forward(&'a mut self) -> &Self::Out {
+        self.view_forward()
     }
 }

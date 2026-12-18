@@ -8,7 +8,7 @@ use std::{
 use ndarray::{Dim, Dimension, ShapeBuilder};
 
 use crate::{
-    Backward, BlankType, BranchAble, Forward, GradientWrapper, NDAarrayInit, NDArrayGetShape,
+    Backward, BlankType, Forward, GradientWrapper, NDAarrayInit, NDArrayGetShape,
     NDArrayGradientType, NDArrayGradientWrapAble, SetGrad, SharedGradientWrapper, SharedValue,
     ToolTrait, Value, ValueAble,
 };
@@ -23,11 +23,11 @@ pub struct AddTool<L, R, V, G> {
 
 // METHOD
 impl<L, R> AddTool<L, R, BlankType, BlankType> {
-    pub fn new<V, G>(lhs: L, rhs: R) -> AddTool<L, R, Value<V>, G>
+    pub fn new<'a, V, G>(lhs: L, rhs: R) -> AddTool<L, R, Value<V>, G>
     where
-        L: Forward,
-        R: Forward,
-        for<'a> &'a L::Out: Add<&'a R::Out, Output = V>,
+        L: Forward<'a>,
+        R: Forward<'a>,
+        for<'b> &'b L::Out: Add<&'b R::Out, Output = V>,
         V: NDArrayGradientType<G = G>,
     {
         AddTool {
@@ -55,11 +55,11 @@ impl<L, R> AddTool<L, R, BlankType, BlankType> {
 // }
 
 // IMPL FORWARD
-impl<L, R, G, V, LOut, ROut, Out> Forward for AddTool<L, R, V, G>
+impl<L, R, G, V, LOut, ROut, Out> Forward<'_> for AddTool<L, R, V, G>
 where
     V: ValueAble<Value = Out> + Deref<Target = Option<Out>>,
-    L: Forward<Out = LOut>,
-    R: Forward<Out = ROut>,
+    for<'a> L: Forward<'a, Out = LOut>,
+    for<'a> R: Forward<'a, Out = ROut>,
     for<'a> &'a LOut: Add<&'a ROut, Output = Out>,
     Out: NDArrayGetShape,
     Out::D: ShapeBuilder<Dim = Dim<Out::D>>,
@@ -67,10 +67,10 @@ where
 {
     type Out = Out;
 
-    fn predict(&mut self) -> &Self::Out {
+    fn forward(&mut self) -> &Self::Out {
         if self.value.is_none() {
-            let lhs = self.lhs.predict();
-            let rhs = self.rhs.predict();
+            let lhs = self.lhs.forward();
+            let rhs = self.rhs.forward();
 
             let forward = lhs.add(rhs);
 
@@ -140,14 +140,15 @@ where
 //     }
 // }
 //
-// // IMPL ToolTrait
-// impl<L, R, V, Grad> ToolTrait for AddTool<L, R, V, Grad>
-// where
-//     V: ValueAble,
-// {
-//     type Value = V::Value;
-//
-//     fn take_value(&mut self) -> Option<Self::Value> {
-//         self.value.take()
-//     }
-// }
+
+// IMPL ToolTrait
+impl<L, R, V, G> ToolTrait for AddTool<L, R, V, G>
+where
+    V: ValueAble,
+{
+    type Value = V::Value;
+
+    fn take_value(&mut self) -> Option<Self::Value> {
+        self.value.take()
+    }
+}

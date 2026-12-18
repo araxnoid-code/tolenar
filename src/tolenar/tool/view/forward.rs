@@ -4,6 +4,8 @@ pub trait ViewForward<'a> {
     fn forward(&'a mut self) -> &'a Self::Out;
 }
 
+// impl ViewForward for Array
+
 /// # ViewBackward
 pub trait ViewBackward<'a> {
     type Out;

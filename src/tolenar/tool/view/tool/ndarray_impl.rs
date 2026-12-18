@@ -1,8 +1,18 @@
-use ndarray::{ArrayRef, ArrayView, ArrayViewMut, Dim, Dimension, IntoDimension};
+use ndarray::{Array, ArrayRef, ArrayView, ArrayViewMut, Dim, Dimension, IntoDimension};
 
 use crate::{NDArrayPermute, NDArrayPermuteMut, NDArrayPermutedOutput};
 
 /// IMPL NDArrayPermutedOutput
+impl<F, D, E> NDArrayPermutedOutput<E> for Array<F, Dim<D>>
+where
+    E: IntoDimension<Dim = Dim<D>>,
+{
+    type Out<'a>
+        = Self
+    where
+        Self: 'a;
+}
+
 impl<F, D, E> NDArrayPermutedOutput<E> for ArrayView<'_, F, Dim<D>>
 where
     E: IntoDimension<Dim = Dim<D>>,
