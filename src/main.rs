@@ -1,13 +1,13 @@
 use std::ops::AddAssign;
 
 use ndarray::{
-    ArcArray, Array, Array2, ArrayBase, ArrayD, ArrayRef, ArrayView, ArrayView2, Dim, Dimension,
-    IntoDimension, OwnedRepr, ViewRepr,
+    ArcArray, Array, Array2, Array3, ArrayBase, ArrayD, ArrayRef, ArrayView, ArrayView2, Dim,
+    Dimension, IntoDimension, OwnedRepr, ViewRepr,
 };
 use tolenar::{AddTool, Backward, BranchInit, Forward, Permute, ViewTool};
 
 fn main() {
-    let array = Array2::<f32>::zeros([2, 3]);
+    let array = Array3::<f32>::zeros([2, 3, 2]);
     let mut grad = Array2::<f32>::zeros([2, 3]);
 
     println!("{}", grad);
@@ -17,16 +17,16 @@ fn main() {
     //     let permute = Permute::new([1, 0], permute);
 
     let mut view = ViewTool::new(array.view(), grad.view_mut())
-        .then(|v| Permute::new([1, 0], v), |g| Permute::new([1, 0], g))
-        .then(|v| Permute::new([1, 0], v), |g| Permute::new([1, 0], g));
+        .then(|v| Permute::new([1, 0, 0], v), |g| Permute::new([1, 0], g))
+        .then(|v| Permute::new([1, 0, 0], v), |g| Permute::new([1, 0], g));
 
-    let backward = view.backward();
-    println!("{}", backward);
-    //
-    let mut test = Array2::<f32>::from_shape_vec([2, 3], vec![1., 2., 3., 4., 5., 6.]).unwrap();
-    println!("{}", test);
-    backward.add_assign(&test);
-    println!("{}", grad);
+    let backward = view.forward();
+    // println!("{}", backward);
+    // //
+    // let mut test = Array2::<f32>::from_shape_vec([2, 3], vec![1., 2., 3., 4., 5., 6.]).unwrap();
+    // println!("{}", test);
+    // backward.add_assign(&test);
+    // println!("{}", grad);
     // println!("{}", view.forward());
 
     // println!("{}", view.ba)

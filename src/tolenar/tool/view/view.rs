@@ -1,3 +1,5 @@
+use crate::{ViewBackward, ViewForward};
+
 pub struct ViewTool<V, G> {
     value: V,
     gradient: G,
@@ -33,16 +35,3 @@ impl<V, G> ViewTool<V, G> {
         self.gradient.backward()
     }
 }
-
-//
-pub trait ViewForward<'a> {
-    type Out;
-    fn forward(&'a mut self) -> &'a Self::Out;
-}
-
-pub trait ViewBackward<'a> {
-    type Out;
-    fn backward(&'a mut self) -> &'a mut Self::Out;
-}
-
-// /
