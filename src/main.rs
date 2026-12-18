@@ -2,7 +2,7 @@ use std::ops::AddAssign;
 
 use ndarray::{
     ArcArray, Array, Array2, Array3, ArrayBase, ArrayD, ArrayRef, ArrayView, ArrayView2, Dim,
-    Dimension, IntoDimension, OwnedRepr, ViewRepr,
+    Dimension, IntoDimension, Ix2, OwnedRepr, ViewRepr,
 };
 use tolenar::{AddTool, Backward, BranchInit, Forward, Permute, ViewTool};
 
@@ -12,15 +12,20 @@ fn main() {
 
     println!("{}", grad);
 
-    //     let permute = Permute::new([2, 2], array);
     //
     //     let permute = Permute::new([1, 0], permute);
 
-    let mut view = ViewTool::new(array.view(), grad.view_mut())
-        .then(|v| Permute::new([1, 0, 0], v), |g| Permute::new([1, 0], g))
-        .then(|v| Permute::new([1, 0, 0], v), |g| Permute::new([1, 0], g));
-
-    let backward = view.forward();
+    //     let mut view = ViewTool::new(array.view(), grad.view_mut())
+    //         .then(
+    //             |v| Permute::init([1, 0, 0], v),
+    //             |g| Permute::init([1, 0], g),
+    //         )
+    //         .then(
+    //             |v| Permute::init([1, 0, 0], v),
+    //             |g| Permute::init([1, 0], g),
+    //         );
+    //
+    //     let backward = view.forward();
     // println!("{}", backward);
     // //
     // let mut test = Array2::<f32>::from_shape_vec([2, 3], vec![1., 2., 3., 4., 5., 6.]).unwrap();
@@ -31,9 +36,14 @@ fn main() {
 
     // println!("{}", view.ba)
 
-    // let seq1 = AddTool::new(Array2::<f32>::zeros([2, 4]), Array2::<f32>::ones([2, 4]));
-    // let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 4]));
-    // let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([4, 2]));
+    let seq1 = AddTool::new(Array2::<f32>::zeros([2, 4]), Array2::<f32>::ones([2, 4]));
+    let seq1 = AddTool::new(seq1, Array2::<f32>::ones([2, 4]));
+    let mut seq1 = AddTool::new(seq1, Array2::<f32>::ones([4, 2]));
+
+    seq1.predict();
+    Backward::backward(&mut seq1);
+
+    // let view = ViewTool::new(seq1);
     // let a = PermuteComp::new::<ArrayView2<f32>, ArrayView2<f32>>([1, 0]);
     // .then(PermuteComp::new([1, 0]))
     // .then(PermuteComp::new([0, 1]))

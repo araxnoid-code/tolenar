@@ -1,4 +1,4 @@
-use ndarray::{ArrayRef, ArrayView, ArrayViewMut, Dim, Dimension, IntoDimension};
+use ndarray::{Dim, IntoDimension};
 
 /// # NDArrayPermutedOutput
 /// ### Trait Khusus untuk `ViewTool`

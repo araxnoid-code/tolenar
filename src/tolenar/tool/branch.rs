@@ -2,15 +2,11 @@ use std::{
     cell::{Cell, RefCell},
     ops::AddAssign,
     rc::Rc,
-    sync::atomic::{
-        AtomicUsize,
-        Ordering::{self, Relaxed},
-    },
 };
 
 use ndarray::{Dim, ShapeBuilder};
 
-use crate::{Backward, Forward, NDArrayGetShape, NDArrayGradientAble, NDArrayInit};
+use crate::{Backward, Forward, NDArrayGetShape, NDArrayGradientWrapAble, NDArrayInit};
 
 // BRANCH ABLE
 pub trait BranchAble {
@@ -92,7 +88,7 @@ impl<V, T, G> Forward for BranchTool<'_, V, T, G> {
 impl<V, T, G> Backward<G> for BranchTool<'_, V, T, G>
 where
     T: Backward<G>,
-    for<'a> G: NDArrayGradientAble + AddAssign<&'a G>,
+    for<'a> G: NDArrayGradientWrapAble + AddAssign<&'a G>,
 {
     fn backward(&mut self) {
         let mut borrow_grad = self.shared_grad.borrow_mut();

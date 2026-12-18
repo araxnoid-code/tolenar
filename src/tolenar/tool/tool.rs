@@ -1,18 +1,23 @@
-use crate::{Gradient, SharedGradient};
+use crate::{GradientWrapper, SharedGradientWrapper};
 
-pub trait ToolSetGrad {
+pub trait ToolTrait {
+    type Value;
+    fn take_value(&mut self) -> Option<Self::Value>;
+}
+
+pub trait SetGrad {
     type Grad;
     fn set_grad(&mut self, grad: Self::Grad);
 }
 
-impl<G> ToolSetGrad for Gradient<G> {
+impl<G> SetGrad for GradientWrapper<G> {
     type Grad = G;
     fn set_grad(&mut self, grad: Self::Grad) {
         self.grad = Some(grad);
     }
 }
 
-impl<G> ToolSetGrad for SharedGradient<G> {
+impl<G> SetGrad for SharedGradientWrapper<G> {
     type Grad = G;
     fn set_grad(&mut self, grad: Self::Grad) {
         *self.grad.borrow_mut() = Some(grad);

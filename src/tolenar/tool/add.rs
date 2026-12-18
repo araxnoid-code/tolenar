@@ -5,24 +5,25 @@ use std::{
     rc::Rc,
 };
 
-use ndarray::{Dim, ShapeBuilder};
+use ndarray::{Dim, Dimension, ShapeBuilder};
 
 use crate::{
-    Backward, BlankType, BranchAble, Forward, Gradient, NDArrayGetShape, NDArrayGradientAble,
-    NDArrayGradientType, SharedGradient, SharedValue, ToolSetGrad, Value, ValueAble,
+    Backward, BlankType, BranchAble, Forward, GradientWrapper, NDAarrayInit, NDArrayGetShape,
+    NDArrayGradientType, NDArrayGradientWrapAble, SetGrad, SharedGradientWrapper, SharedValue,
+    ToolTrait, Value, ValueAble,
 };
 
 #[derive(Debug)]
-pub struct AddTool<L, R, V, Grad> {
+pub struct AddTool<L, R, V, G> {
     pub lhs: L,
     pub rhs: R,
     pub value: V,
-    pub grad: Grad,
+    pub grad: Option<G>,
 }
 
 // METHOD
 impl<L, R> AddTool<L, R, BlankType, BlankType> {
-    pub fn new<V, G>(lhs: L, rhs: R) -> AddTool<L, R, Value<V>, Gradient<G>>
+    pub fn new<V, G>(lhs: L, rhs: R) -> AddTool<L, R, Value<V>, G>
     where
         L: Forward,
         R: Forward,
@@ -33,25 +34,25 @@ impl<L, R> AddTool<L, R, BlankType, BlankType> {
             lhs,
             rhs,
             value: Value { value: None },
-            grad: Gradient { grad: None },
+            grad: None,
         }
     }
 }
 
-impl<L, R, V, G> AddTool<L, R, Value<V>, Gradient<G>> {
-    pub fn into_shared_gradient(self) -> AddTool<L, R, SharedValue<V>, SharedGradient<G>> {
-        AddTool {
-            lhs: self.lhs,
-            rhs: self.rhs,
-            value: SharedValue {
-                value: Rc::new(self.value.value),
-            },
-            grad: SharedGradient {
-                grad: Rc::new(RefCell::new(self.grad.grad)),
-            },
-        }
-    }
-}
+// impl<L, R, V, G> AddTool<L, R, Value<V>, GradientWrapper<G>> {
+//     pub fn into_shared_gradient(self) -> AddTool<L, R, SharedValue<V>, SharedGradientWrapper<G>> {
+//         AddTool {
+//             lhs: self.lhs,
+//             rhs: self.rhs,
+//             value: SharedValue {
+//                 value: Rc::new(self.value.value),
+//             },
+//             grad: SharedGradientWrapper {
+//                 grad: Rc::new(RefCell::new(self.grad.grad)),
+//             },
+//         }
+//     }
+// }
 
 // IMPL FORWARD
 impl<L, R, G, V, LOut, ROut, Out> Forward for AddTool<L, R, V, G>
@@ -62,7 +63,7 @@ where
     for<'a> &'a LOut: Add<&'a ROut, Output = Out>,
     Out: NDArrayGetShape,
     Out::D: ShapeBuilder<Dim = Dim<Out::D>>,
-    G: NDArrayGradientAble<D = Out::D>,
+    G: NDArrayGradientWrapAble<D = Out::D>,
 {
     type Out = Out;
 
@@ -83,21 +84,20 @@ where
 }
 
 // IMPL BACKWARD
-impl<L, R, V, I, G> Backward<G> for AddTool<L, R, V, Gradient<G>>
+impl<L, R, V, I, G> Backward<G> for AddTool<L, R, V, G>
 where
     V: Deref<Target = Option<I>>,
     L: Backward<G>,
     R: Backward<G>,
-    G: NDArrayGradientAble + Clone,
-    I: NDArrayGetShape,
-    I::D: ShapeBuilder<Dim = Dim<I::D>>,
-    Gradient<G>: NDArrayGradientAble<Grad = G, D = I::D>,
+    I: NDArrayGetShape<D = G::D>,
+    G: NDAarrayInit + Clone,
+    G::D: ShapeBuilder<Dim = Dim<G::D>>,
 {
     fn backward_rec(&mut self, prev_grad: Option<G>) {
         if let Some(prv_grad) = prev_grad {
-            self.grad.grad = Some(prv_grad);
+            self.grad = Some(prv_grad);
 
-            if let Some(grad) = self.grad.grad.as_ref() {
+            if let Some(grad) = self.grad.as_ref() {
                 self.lhs.backward_rec(Some(grad.clone()));
                 self.rhs.backward_rec(Some(grad.clone()));
             }
@@ -106,66 +106,48 @@ where
 
     fn backward(&mut self) {
         if let Some(value) = self.value.as_ref() {
-            self.grad.new_ones(value.get_shape());
-            if let Some(grad) = self.grad.grad.as_mut() {
+            self.grad = Some(G::new_ones(value.get_shape()));
+            if let Some(grad) = self.grad.as_mut() {
                 self.lhs.backward_rec(Some(grad.clone()));
                 self.rhs.backward_rec(Some(grad.clone()));
             }
-        }
-    }
-}
-
-impl<L, R, V, I, G> Backward<G> for AddTool<L, R, V, SharedGradient<G>>
-where
-    V: Deref<Target = Option<I>>,
-    L: Backward<G>,
-    R: Backward<G>,
-    G: NDArrayGradientAble + Clone,
-    I: NDArrayGetShape,
-    I::D: ShapeBuilder<Dim = Dim<I::D>>,
-    SharedGradient<G>: NDArrayGradientAble<D = I::D, Grad = G>,
-{
-    fn backward_rec(&mut self, _: Option<G>) {
-        if let Some(grad) = self.grad.grad.borrow().as_ref() {
-            self.lhs.backward_rec(Some(grad.clone()));
-            self.rhs.backward_rec(Some(grad.clone()));
-        }
-    }
-
-    fn backward(&mut self) {
-        if let Some(value) = self.value.as_ref() {
-            self.grad.new_ones(value.get_shape());
-        }
-
-        if let Some(grad) = self.grad.grad.borrow_mut().as_mut() {
-            grad.fill_ones();
-            self.lhs.backward_rec(Some(grad.clone()));
-            self.rhs.backward_rec(Some(grad.clone()));
         }
     }
 }
 
 // IMPL BRANCHABLE
-impl<L, R, V, G> BranchAble for AddTool<L, R, SharedValue<V>, SharedGradient<G>> {
-    type SharedValue = V;
-    type SharedGrad = G;
-    fn get_shared_value(&self) -> Rc<Option<Self::SharedValue>> {
-        self.value.value.clone()
-    }
+// impl<L, R, V, G> BranchAble for AddTool<L, R, SharedValue<V>, SharedGradientWrapper<G>> {
+//     type SharedValue = V;
+//     type SharedGrad = G;
+//     fn get_shared_value(&self) -> Rc<Option<Self::SharedValue>> {
+//         self.value.value.clone()
+//     }
+//
+//     fn get_shared_gradient(&self) -> Rc<RefCell<Option<Self::SharedGrad>>> {
+//         self.grad.grad.clone()
+//     }
+// }
 
-    fn get_shared_gradient(&self) -> Rc<RefCell<Option<Self::SharedGrad>>> {
-        self.grad.grad.clone()
-    }
-}
-
-// IMPL TOOL
-impl<L, R, V, G> ToolSetGrad for AddTool<L, R, V, G>
-where
-    G: NDArrayGradientAble + ToolSetGrad<Grad = <G as NDArrayGradientAble>::Grad>,
-{
-    type Grad = <G as NDArrayGradientAble>::Grad;
-
-    fn set_grad(&mut self, grad: Self::Grad) {
-        self.grad.set_grad(grad);
-    }
-}
+// // IMPL TOOL
+// impl<L, R, V, G> SetGrad for AddTool<L, R, V, G>
+// where
+//     G: NDArrayGradientWrapAble + SetGrad<Grad = <G as NDArrayGradientWrapAble>::Grad>,
+// {
+//     type Grad = <G as NDArrayGradientWrapAble>::Grad;
+//
+//     fn set_grad(&mut self, grad: Self::Grad) {
+//         self.grad.set_grad(grad);
+//     }
+// }
+//
+// // IMPL ToolTrait
+// impl<L, R, V, Grad> ToolTrait for AddTool<L, R, V, Grad>
+// where
+//     V: ValueAble,
+// {
+//     type Value = V::Value;
+//
+//     fn take_value(&mut self) -> Option<Self::Value> {
+//         self.value.take()
+//     }
+// }

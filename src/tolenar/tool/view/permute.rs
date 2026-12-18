@@ -2,16 +2,17 @@ use crate::{
     NDArrayPermute, NDArrayPermuteMut, NDArrayPermutedOutput, ViewBackward, ViewForward, ViewValue,
 };
 use ndarray::{ArrayView, ArrayViewMut, Dim, IntoDimension};
+use std::marker::PhantomData;
 
 /// # Permute
 pub struct Permute<E, V, C> {
-    axes: E,
-    value: Option<V>,
-    comp: C,
+    pub axes: E,
+    pub value: Option<V>,
+    pub comp: C,
 }
 
 impl<E, V, C> Permute<E, V, C> {
-    pub fn new<'a, D>(axes: E, comp: C) -> Permute<E, V, C>
+    pub fn init<'a, D>(axes: E, comp: C) -> Permute<E, V, C>
     where
         E: IntoDimension<Dim = Dim<D>>,
         C: ViewValue,

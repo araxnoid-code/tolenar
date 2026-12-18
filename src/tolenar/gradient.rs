@@ -5,7 +5,39 @@ use ndarray::{
 };
 use num_traits::{One, Zero};
 
-pub trait NDArrayGradientAble {
+pub trait NDAarrayInit {
+    type D;
+    fn new_zeros<Sh>(sh: Sh) -> Self
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>;
+
+    fn new_ones<Sh>(sh: Sh) -> Self
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>;
+}
+
+impl<F, D> NDAarrayInit for Array<F, Dim<D>>
+where
+    F: Clone + Zero + One,
+    Dim<D>: Dimension,
+{
+    type D = D;
+    fn new_ones<Sh>(sh: Sh) -> Self
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>,
+    {
+        Array::ones(sh)
+    }
+
+    fn new_zeros<Sh>(sh: Sh) -> Self
+    where
+        Sh: ShapeBuilder<Dim = Dim<Self::D>>,
+    {
+        Array::zeros(sh)
+    }
+}
+
+pub trait NDArrayGradientWrapAble {
     type D;
     type Grad;
 
@@ -22,7 +54,7 @@ pub trait NDArrayGradientAble {
     fn fill_ones(&mut self);
 }
 
-impl<F, D> NDArrayGradientAble for Array<F, Dim<D>>
+impl<F, D> NDArrayGradientWrapAble for Array<F, Dim<D>>
 where
     F: Zero + Clone + One,
     Dim<D>: Dimension,
@@ -59,11 +91,11 @@ where
 }
 
 #[derive(Debug)]
-pub struct Gradient<G> {
+pub struct GradientWrapper<G> {
     pub grad: Option<G>,
 }
 
-impl<F, D> NDArrayGradientAble for Gradient<Array<F, Dim<D>>>
+impl<F, D> NDArrayGradientWrapAble for GradientWrapper<Array<F, Dim<D>>>
 where
     F: Zero + Clone + One,
     Dim<D>: Dimension,
@@ -97,11 +129,11 @@ where
 }
 
 #[derive(Debug)]
-pub struct SharedGradient<G> {
+pub struct SharedGradientWrapper<G> {
     pub grad: Rc<RefCell<Option<G>>>,
 }
 
-impl<F, D> NDArrayGradientAble for SharedGradient<Array<F, Dim<D>>>
+impl<F, D> NDArrayGradientWrapAble for SharedGradientWrapper<Array<F, Dim<D>>>
 where
     F: Zero + Clone + One,
     Dim<D>: Dimension,

@@ -1,36 +1,59 @@
-use crate::{ViewBackward, ViewForward};
+use ndarray::{Dim, Dimension, IntoDimension};
 
-pub struct ViewTool<V, G> {
-    value: V,
-    gradient: G,
+use crate::{
+    Forward, NDAarrayInit, NDArrayGetShape, NDArrayGradientType, NDArrayGradientWrapAble,
+    NDArrayToView, ToolTrait, ViewBackward, ViewForward,
+};
+
+pub struct ViewTool<A, T> {
+    tool: T,
+    value: A,
+    gradient: A,
 }
 
-impl<V, G> ViewTool<V, G> {
-    pub fn new(value: V, gradient: G) -> ViewTool<V, G> {
-        Self { value, gradient }
-    }
-
-    pub fn then<F, FG, TV, TG>(self, f: F, g: FG) -> ViewTool<TV, TG>
+impl<A, T> ViewTool<A, T> {
+    pub fn new(mut tool: T) -> ViewTool<A, T>
     where
-        F: Fn(V) -> TV,
-        FG: Fn(G) -> TG,
+        T: Forward + ToolTrait<Value = A>,
+        T::Out: NDArrayGradientType<G = A>,
+        A: NDAarrayInit,
+        Dim<A::D>: Dimension,
+        A::D: IntoDimension<Dim = Dim<A::D>>,
+        T::Out: NDArrayGetShape<D = A::D>,
     {
-        ViewTool {
-            value: (&f)(self.value),
-            gradient: g(self.gradient),
+        let pred = tool.predict();
+        let shape = pred.get_shape();
+
+        let zeros = <A as NDAarrayInit>::new_zeros(shape);
+        let view = tool.take_value().unwrap();
+        Self {
+            tool,
+            gradient: zeros,
+            value: view,
         }
     }
 
-    pub fn forward<'a>(&'a mut self) -> &'a <V as ViewForward<'a>>::Out
+    pub fn then<F, TA>(self, f: F) -> ViewTool<TA, T>
     where
-        V: ViewForward<'a>,
+        F: Fn(A) -> TA,
+    {
+        ViewTool {
+            value: (&f)(self.value),
+            gradient: f(self.gradient),
+            tool: self.tool,
+        }
+    }
+
+    pub fn view_forward<'a>(&'a mut self) -> &'a <A as ViewForward<'a>>::Out
+    where
+        A: ViewForward<'a>,
     {
         self.value.forward()
     }
 
-    pub fn backward<'a>(&'a mut self) -> &'a mut <G as ViewBackward<'a>>::Out
+    pub fn view_backward<'a>(&'a mut self) -> &'a mut <A as ViewBackward<'a>>::Out
     where
-        G: ViewBackward<'a>,
+        A: ViewBackward<'a>,
     {
         self.gradient.backward()
     }
