@@ -1,8 +1,8 @@
 mod mlp;
 pub use mlp::*;
 
-mod chain;
-pub use chain::*;
+mod utilities;
+pub use utilities::*;
 
 mod gradient;
 pub use gradient::*;

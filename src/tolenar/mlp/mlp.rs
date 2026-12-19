@@ -3,9 +3,9 @@ use std::array;
 use ndarray::{Array2, ArrayBase, ArrayRef, Dim, Dimension, OwnedRepr, RawData, linalg::Dot};
 use ndarray_rand::{
     RandomExt,
-    rand_distr::{self, Distribution, Normal, StandardNormal},
+    rand_distr::{Distribution, Normal, StandardNormal},
 };
-use num_traits::{Float, One};
+use num_traits::Float;
 
 pub struct MLP<F, const N: usize> {
     // INPUT
