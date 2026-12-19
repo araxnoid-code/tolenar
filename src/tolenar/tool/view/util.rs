@@ -1,26 +1,38 @@
 use ndarray::{Array, ArrayBase, ArrayRef, ArrayView, Dim, Dimension, RawData};
 
+use crate::{Permute, ViewArrayWrapper};
+
 pub trait ViewValue {
     type Value;
 }
 
-pub trait NDArrayToView {
-    type Out<'a>
+pub trait TakeArr {
+    type Take;
+    fn take(&mut self) -> Self::Take
     where
-        Self: 'a;
-    fn to_view(&self) -> Self::Out<'_>;
+        Self: Sized;
 }
 
-impl<D, F> NDArrayToView for Array<F, Dim<D>>
-where
-    Dim<D>: Dimension,
-{
-    type Out<'a>
-        = ArrayView<'a, F, Dim<D>>
+impl<A, V> TakeArr for ViewArrayWrapper<A, V> {
+    type Take = A;
+    fn take(&mut self) -> Self::Take
     where
-        Self: 'a;
+        Self: Sized,
+    {
+        self.array.take().unwrap()
+    }
+}
 
-    fn to_view(&self) -> Self::Out<'_> {
-        ArrayRef::view(self)
+impl<E, V, C> TakeArr for Permute<E, V, C>
+where
+    C: TakeArr,
+{
+    type Take = C::Take;
+
+    fn take(&mut self) -> Self::Take
+    where
+        Self: Sized,
+    {
+        self.comp.take()
     }
 }

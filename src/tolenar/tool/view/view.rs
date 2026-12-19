@@ -1,8 +1,11 @@
+use std::ops::AddAssign;
+
 use ndarray::{Dim, Dimension, IntoDimension};
 
 use crate::{
-    BlankType, Forward, NDAarrayInit, NDArrayGetShape, NDArrayGradientType, NDArrayViewOutput,
-    ToolTrait, ViewArrayWrapper, ViewBackward, ViewForward,
+    Backward, BlankType, Forward, NDAarrayInit, NDArrayGetShape, NDArrayGradientType,
+    NDArrayViewMutOutput, NDArrayViewOutput, TakeArr, ToolTrait, ViewArrayWrapper, ViewBackward,
+    ViewForward,
 };
 
 // pub struct Chain;
@@ -18,7 +21,7 @@ impl<T> ViewTool<BlankType, T> {
     where
         for<'b> T: Forward<'b, Out = Out> + ToolTrait<Value = A>,
         Out: NDArrayGradientType<G = A>,
-        A: NDAarrayInit + NDArrayViewOutput,
+        A: NDAarrayInit + NDArrayViewMutOutput,
         Dim<A::D>: Dimension,
         A::D: IntoDimension<Dim = Dim<A::D>>,
         Out: NDArrayGetShape<D = A::D>,
@@ -53,11 +56,11 @@ impl<A, T> ViewTool<A, T> {
         self.value.forward()
     }
 
-    pub fn view_backward<'a>(&'a mut self) -> &'a mut <A as ViewBackward<'a>>::Out
+    pub fn view_backward<'a>(&'a mut self) -> &'a mut <A as ViewForward<'a>>::Out
     where
-        A: ViewBackward<'a>,
+        A: ViewForward<'a>,
     {
-        self.gradient.backward()
+        self.gradient.forward()
     }
 }
 
@@ -68,7 +71,26 @@ where
 {
     type Out = Out;
 
-    fn forward(&'a mut self) -> &Self::Out {
+    fn forward(&'a mut self) -> &'a Self::Out {
         self.view_forward()
+    }
+}
+
+impl<A, T, Out, PrvGrad> Backward<'_, PrvGrad> for ViewTool<A, T>
+where
+    // Out: 'a,
+    for<'a> A: ViewForward<'a, Out = Out> + TakeArr,
+    for<'b> &'b mut Out: AddAssign<&'b PrvGrad>,
+{
+    fn backward(&mut self) {
+        panic!()
+    }
+
+    fn backward_rec(&mut self, prev_grad: Option<PrvGrad>) {
+        if let Some(prev_grad) = prev_grad {
+            let mut grad_mut = self.gradient.forward();
+            grad_mut.add_assign(&prev_grad);
+            let take = self.gradient.take();
+        }
     }
 }

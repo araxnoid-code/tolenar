@@ -27,32 +27,22 @@ impl<E, V, C> Permute<E, V, C> {
 }
 
 // IMPL ViewForward
-impl<'a, E, C, COut> ViewForward<'a> for Permute<E, COut::Out<'a>, C>
+impl<E, C, COut, Out> ViewForward for Permute<E, Out, C>
 where
-    C: ViewForward<'a, Out = COut>,
-    COut: NDArrayPermute,
+    for<'a> C: ViewForward<Out<'a> = COut> + 'a,
+    for<'a> COut: NDArrayPermuteMut<Out<'a> = Out> + 'a,
     E: IntoDimension<Dim = Dim<COut::D>> + Clone,
 {
-    type Out = COut::Out<'a>;
-    fn forward(&'a mut self) -> &'a Self::Out {
+    type Out<'a>
+        = COut::Out<'a>
+    where
+        Self: 'a;
+
+    fn forward(&mut self) -> &mut Self::Out<'_> {
         let input = self.comp.forward();
         let permute = input.permute(self.axes.clone());
         self.value = Some(permute);
-        self.value.as_ref().unwrap()
-    }
-}
-
-impl<'a, E, F, D> ViewForward<'a> for Permute<E, ArrayView<'a, F, Dim<D>>, Array<F, Dim<D>>>
-where
-    Dim<D>: Dimension,
-    E: IntoDimension<Dim = Dim<D>> + Clone,
-{
-    type Out = ArrayView<'a, F, Dim<D>>;
-
-    fn forward(&'a mut self) -> &'a Self::Out {
-        let input = ArrayRef::view(&self.comp).permuted_axes(self.axes.clone());
-        self.value = Some(input);
-        self.value.as_ref().unwrap()
+        self.value.as_mut().unwrap()
     }
 }
 
@@ -85,36 +75,55 @@ impl<F, D> NDArrayViewOutput for Array<F, Dim<D>> {
         Self: 'a;
 }
 
+pub trait NDArrayViewMutOutput {
+    type Out<'a>
+    where
+        Self: 'a;
+}
+
+impl<F, D> NDArrayViewMutOutput for Array<F, Dim<D>> {
+    type Out<'a>
+        = ArrayViewMut<'a, F, Dim<D>>
+    where
+        Self: 'a;
+}
+
 pub struct ViewArrayWrapper<A, V> {
-    pub array: A,
+    pub array: Option<A>,
     pub value: Option<V>,
 }
 
 impl<A, V> ViewArrayWrapper<A, V> {
     pub fn new<'a>(array: A) -> ViewArrayWrapper<A, V>
     where
-        A: NDArrayViewOutput<Out<'a> = V> + 'a,
+        A: NDArrayViewMutOutput<Out<'a> = V> + 'a,
     {
-        Self { array, value: None }
+        Self {
+            array: Some(array),
+            value: None,
+        }
     }
 }
 
-impl<'a, F, D> ViewForward<'a> for ViewArrayWrapper<Array<F, Dim<D>>, ArrayView<'a, F, Dim<D>>>
+impl<F, D> ViewForward for ViewArrayWrapper<Array<F, Dim<D>>, ArrayViewMut<'_, F, Dim<D>>>
 where
     Dim<D>: Dimension,
+    for<'a> ArrayViewMut<'a, F, Dim<D>>: 'a,
+    for<'a> F: 'a,
+    for<'a> D: 'a,
 {
-    type Out = ArrayView<'a, F, Dim<D>>;
-    fn forward(&'a mut self) -> &'a Self::Out {
-        // let a = self.array;
-        self.value = Some(ArrayRef::view(&self.array));
-        self.value.as_ref().unwrap()
-    }
-}
+    type Out<'a>
+        = ArrayViewMut<'a, F, Dim<D>>
+    where
+        Self: 'a;
 
-impl<'a, F, D> ViewForward<'a> for ArrayView<'a, F, Dim<D>> {
-    type Out = ArrayView<'a, F, Dim<D>>;
-    fn forward(&'a mut self) -> &'a Self::Out {
-        self
+    fn forward(&mut self) -> &mut Self::Out<'_> {
+        if let Some(a) = &mut self.array {
+            self.value = Some(ArrayRef::view_mut(a));
+            // self.value.as_mut().unwrap()
+        } else {
+        }
+        panic!("Something Wrong. Trust Me");
     }
 }
 

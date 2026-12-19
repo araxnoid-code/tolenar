@@ -84,11 +84,11 @@ where
 }
 
 // IMPL BACKWARD
-impl<L, R, V, I, G> Backward<G> for AddTool<L, R, V, G>
+impl<L, R, V, I, G> Backward<'_, G> for AddTool<L, R, V, G>
 where
     V: Deref<Target = Option<I>>,
-    L: Backward<G>,
-    R: Backward<G>,
+    for<'a> L: Backward<'a, G>,
+    for<'a> R: Backward<'a, G>,
     I: NDArrayGetShape<D = G::D>,
     G: NDAarrayInit + Clone,
     G::D: ShapeBuilder<Dim = Dim<G::D>>,

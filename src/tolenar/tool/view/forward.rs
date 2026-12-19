@@ -1,7 +1,9 @@
 /// # ViewForward
-pub trait ViewForward<'a> {
-    type Out;
-    fn forward(&'a mut self) -> &'a Self::Out;
+pub trait ViewForward {
+    type Out<'a>
+    where
+        Self: 'a;
+    fn forward(&mut self) -> &mut Self::Out<'_>;
 }
 
 // impl ViewForward for Array

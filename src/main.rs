@@ -1,10 +1,10 @@
 use std::ops::AddAssign;
 
 use ndarray::{
-    ArcArray, Array, Array2, Array3, ArrayBase, ArrayD, ArrayRef, ArrayView, ArrayView2, Dim,
+    ArcArray, Array, Array2, Array3, ArrayBase, ArrayD, ArrayRef, ArrayView, ArrayView2, Axis, Dim,
     Dimension, IntoDimension, Ix2, OwnedRepr, ViewRepr,
 };
-use tolenar::{AddTool, Backward, Forward, Permute, ViewForward, ViewTool};
+use tolenar::{AddTool, Backward, Forward, Permute, ViewBackward, ViewForward, ViewTool};
 
 fn main() {
     let array = Array3::<f32>::zeros([2, 3, 2]);
@@ -43,10 +43,22 @@ fn main() {
     let mut view = ViewTool::new(seq1)
         //
         .then(|v| Permute::init([0, 1], v))
-        .then(|v| Permute::init([0, 1], v));
+        // .then(|v| Permute::init([0, 1], v))
+    ;
 
-    Forward::forward(&mut view);
+    let mut a = Array2::<f32>::zeros([2, 2]);
+    let b = Array2::<f32>::zeros([2, 2]);
+
+    a.view_mut().add_assign(&b);
+
+    // Backward::<Array2<f32>>::backward_rec(&mut view, None);
+
+    // ViewForward::forward(&mut view.value);
+
+    // ViewBackward::backward(&mut view.gradient);
     // view.forward();
+    // Forward::forward(&mut view);
+    // let a = view.view_forward();
     // view.view_forward();
     // ViewForward::forward(&mut view.value);
     // view.

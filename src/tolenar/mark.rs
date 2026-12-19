@@ -55,7 +55,7 @@ where
     }
 }
 
-impl<Repr, D, F, PrvG> Backward<PrvG> for ArrayBase<Repr, Dim<D>, F>
+impl<Repr, D, F, PrvG> Backward<'_, PrvG> for ArrayBase<Repr, Dim<D>, F>
 where
     Repr: RawData<Elem = F>,
 {
