@@ -8,4 +8,5 @@ path = "src/tolenar/mod.rs"
 
 [dependencies]
 ndarray = "0.17.2"
+ndarray-rand = "0.16.0"
 num-traits = "0.2.19"
