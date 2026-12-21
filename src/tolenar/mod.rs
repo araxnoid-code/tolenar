@@ -1,5 +1,5 @@
-mod mlp;
-pub use mlp::*;
+mod model;
+pub use model::*;
 
 mod utilities;
 pub use utilities::*;
@@ -9,3 +9,6 @@ pub use gradient::*;
 
 mod func;
 pub use func::*;
+
+mod tool;
+pub use tool::*;

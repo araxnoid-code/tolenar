@@ -1,6 +1,6 @@
 use std::ops::{Add, AddAssign};
 
-use crate::GradientType;
+use crate::{GradientType, NDArrayToView};
 
 pub struct AddTool<L, R, G> {
     lhs: L,
@@ -26,7 +26,14 @@ impl<L, R, G> AddTool<L, R, G> {
         )
     }
 
-    pub fn bakcward<PrvG, F>(&mut self, gradient: &PrvG, mut then: F)
+    pub fn gradient_to_view_mut(&mut self) -> G::ViewMutType<'_>
+    where
+        G: NDArrayToView,
+    {
+        self.grad.as_mut().unwrap().to_view_mut()
+    }
+
+    pub fn backward<PrvG, F>(&mut self, gradient: &PrvG, mut then: F)
     where
         F: FnMut(&PrvG, &PrvG),
     {
