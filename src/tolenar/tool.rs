@@ -1,5 +1,21 @@
-use ndarray::{Array, ArrayRef, ArrayView, ArrayViewMut, Dim, Dimension, IntoDimension};
+use ndarray::{
+    Array, ArrayBase, ArrayRef, ArrayView, ArrayViewMut, Dim, Dimension, IntoDimension, RawData,
+};
 
+trait NDArrayMark {
+    type D;
+    type F;
+}
+
+impl<Repr, F, D> NDArrayMark for ArrayBase<Repr, Dim<D>, F>
+where
+    Repr: RawData<Elem = F>,
+{
+    type D = D;
+    type F = F;
+}
+
+//
 pub trait NDArrayToView {
     type F;
     type D;

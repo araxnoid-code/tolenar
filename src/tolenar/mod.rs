@@ -12,3 +12,6 @@ pub use func::*;
 
 mod tool;
 pub use tool::*;
+
+mod err;
+pub use err::*;

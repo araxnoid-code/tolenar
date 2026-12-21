@@ -1,6 +1,6 @@
 use std::ops::{Add, AddAssign};
 
-use crate::{GradientType, NDArrayToView};
+use crate::{GradientType, NDArrayToView, TolenarErr};
 
 pub struct AddTool<L, R, G> {
     lhs: L,
@@ -26,35 +26,56 @@ impl<L, R, G> AddTool<L, R, G> {
         )
     }
 
-    pub fn gradient_to_view_mut(&mut self) -> G::ViewMutType<'_>
+    pub fn gradient_to_view_mut(&mut self) -> Result<G::ViewMutType<'_>, TolenarErr>
     where
         G: NDArrayToView,
     {
-        self.grad.as_mut().unwrap().to_view_mut()
+        Ok(self
+            .grad
+            .as_mut()
+            .ok_or(TolenarErr::Utilities(String::from(
+                "AddTool::gradient_to_view_mut. Gradient is None",
+            )))?
+            .to_view_mut())
     }
 
-    pub fn backward<PrvG, F>(&mut self, gradient: &PrvG, mut then: F)
+    pub fn backward<PrvG, F>(&mut self, gradient: PrvG, mut then: F)
     where
-        F: FnMut(&PrvG, &PrvG),
+        PrvG: Clone,
+        F: FnMut(PrvG, PrvG),
     {
-        then(gradient, gradient);
+        then(gradient.clone(), gradient);
     }
 
-    pub fn bakcward_from_grad<F>(&mut self, mut then: F)
+    pub fn bakcward_from_grad<F>(&mut self, mut then: F) -> Result<(), TolenarErr>
     where
-        F: FnMut(&G, &G),
+        G: Clone,
+        F: FnMut(G, G),
     {
-        then(self.grad.as_ref().unwrap(), self.grad.as_ref().unwrap());
+        let take = self.grad.take().ok_or(TolenarErr::Utilities(String::from(
+            "AddTool::gradient_to_view_mut. Gradient is None",
+        )))?;
+
+        then(take.clone(), take);
+
+        Ok(())
     }
 
     pub fn set_grad(&mut self, grad: G) {
         self.grad = Some(grad);
     }
 
-    pub fn add_assign_grad<'a, I>(&mut self, rhs: &'a I)
+    pub fn add_assign_grad<'a, I>(&mut self, rhs: &'a I) -> Result<(), TolenarErr>
     where
         G: AddAssign<&'a I>,
     {
-        self.grad.as_mut().unwrap().add_assign(rhs);
+        self.grad
+            .as_mut()
+            .ok_or(TolenarErr::Utilities(String::from(
+                "AddTool::gradient_to_view_mut. Gradient is None",
+            )))?
+            .add_assign(rhs);
+
+        Ok(())
     }
 }

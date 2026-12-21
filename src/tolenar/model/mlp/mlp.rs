@@ -1,11 +1,16 @@
-use std::array;
+use std::{
+    array,
+    ops::{AddAssign, Mul, Sub},
+};
 
-use ndarray::{Array2, ArrayBase, ArrayRef, Dim, Dimension, OwnedRepr, RawData, linalg::Dot};
+use ndarray::{Array, Array2, ArrayBase, Data, Dim, Dimension, OwnedRepr, RawData, linalg::Dot};
 use ndarray_rand::{
     RandomExt,
     rand_distr::{Distribution, Normal, StandardNormal},
 };
 use num_traits::Float;
+
+use crate::{MLPFowardOutput, MLPLossFn, TolenarErr, mae, mse, mse_backward};
 
 pub struct MLP<F, const N: usize> {
     // INPUT
@@ -14,7 +19,7 @@ pub struct MLP<F, const N: usize> {
     pub output_size: (usize, usize),
 
     // CONF
-    // pub loss
+    pub loss_fn: MLPLossFn,
 
     // WEIGHT
     pub input_weight: Array2<F>,
@@ -30,6 +35,7 @@ impl<F, const N: usize> MLP<F, N> {
         input_size: (usize, usize),
         hidden_size: [(usize, usize); N],
         output_size: (usize, usize),
+        loss_fn: MLPLossFn,
     ) -> MLP<F, N>
     where
         F: Float,
@@ -64,6 +70,8 @@ impl<F, const N: usize> MLP<F, N> {
             output_size,
             hidden_size,
             //
+            loss_fn,
+            //
             input_weight,
             input_bias,
             hidden_weights,
@@ -80,29 +88,85 @@ impl<F, const N: usize> MLP<F, N> {
         F: Clone + Float + 'static,
         ArrayBase<Repr, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
     {
-        let input_layer = input.dot(&self.input_weight) + &self.input_bias;
-        let mut hidden_layer: Option<ArrayBase<OwnedRepr<F>, Dim<[usize; 2]>, F>> = None;
+        let mut input_layer = input.dot(&self.input_weight) + &self.input_bias;
         for (weight, bias) in self.hidden_weights.iter().zip(self.hidden_bias.iter()) {
-            if let Some(hidden) = &mut hidden_layer {
-                *hidden = hidden.dot(weight) + bias;
-            } else {
-                hidden_layer = Some(input_layer.dot(weight) + bias);
-            }
+            input_layer = input_layer.dot(weight) + bias;
         }
 
-        hidden_layer.unwrap().dot(&self.output_weight) + &self.output_bias
+        input_layer.dot(&self.output_weight) + &self.output_bias
     }
 
-    pub fn forward<Repr>(
-        &self,
-        input: &ArrayBase<Repr, Dim<[usize; 2]>, F>,
-        label: &ArrayBase<Repr, Dim<[usize; 2]>, F>,
-    ) -> (Array2<F>, Vec<Array2<F>>, Array2<F>)
+    pub fn backward<ReprI, ReprL, ReprG>(
+        &mut self,
+        mlp_forward: &MLPFowardOutput<F>,
+        input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
+        label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
+        gradient: &ArrayBase<ReprG, Dim<[usize; 2]>, F>,
+    ) -> Result<(), TolenarErr>
     where
+        ReprG: RawData<Elem = F> + Data,
+        ReprI: RawData<Elem = F> + Data,
+        ReprL: RawData<Elem = F> + Data,
         Dim<[usize; 2]>: Dimension,
-        Repr: RawData<Elem = F>,
         F: Clone + Float + 'static,
-        ArrayBase<Repr, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
+        ArrayBase<ReprI, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
+        for<'a> &'a F: Sub<&'a F, Output = F>,
+        for<'a> F: Mul<&'a F, Output = F>,
+        for<'a> Array2<F>: AddAssign<&'a Array2<F>>,
+    {
+        let MLPFowardOutput {
+            input_layer,
+            hidden_layer,
+            output_layer,
+            loss,
+        } = mlp_forward;
+        let loss_gradient = mse_backward(label, output_layer, gradient)?;
+
+        // OUTPUT
+        self.output_bias.add_assign(&loss_gradient);
+        self.output_weight
+            .add_assign(&hidden_layer.last().unwrap().t().dot(&loss_gradient));
+
+        // HIDDEN
+        let mut hidden_gradient = loss_gradient.dot(&self.output_weight.t());
+
+        for ((i, hidden_weight), hidden_bias) in self
+            .hidden_weights
+            .iter_mut()
+            .enumerate()
+            .zip(self.hidden_bias.iter_mut())
+        {
+            hidden_bias.add_assign(&hidden_gradient);
+            let input = if i != 0 {
+                hidden_layer.get(i - 1).unwrap()
+            } else {
+                input_layer
+            };
+
+            hidden_weight.add_assign(&input.t().dot(&hidden_gradient));
+            hidden_gradient = hidden_gradient.dot(&hidden_weight.t());
+        }
+
+        // INPUT
+        self.input_bias.add_assign(&hidden_gradient);
+        self.input_weight
+            .add_assign(&input.t().dot(&hidden_gradient));
+
+        Ok(())
+    }
+
+    pub fn forward<ReprI, ReprL>(
+        &self,
+        input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
+        label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
+    ) -> Result<MLPFowardOutput<F>, TolenarErr>
+    where
+        for<'a> &'a F: Sub<&'a F, Output = F>,
+        Dim<[usize; 2]>: Dimension,
+        ReprI: RawData<Elem = F> + Data,
+        ReprL: RawData<Elem = F> + Data,
+        F: Clone + Float + 'static,
+        ArrayBase<ReprI, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
     {
         let input_layer = input.dot(&self.input_weight) + &self.input_bias;
         let hidden_layer = self
@@ -116,6 +180,16 @@ impl<F, const N: usize> MLP<F, N> {
         let output_layer =
             hidden_layer.last().unwrap().dot(&self.output_weight) + &self.output_bias;
 
-        (input_layer, hidden_layer, output_layer)
+        let loss = match self.loss_fn {
+            MLPLossFn::MAE => mse(label, &output_layer)?,
+            MLPLossFn::MSE => mae(label, &output_layer)?,
+        };
+
+        Ok(MLPFowardOutput {
+            input_layer,
+            hidden_layer,
+            output_layer,
+            loss,
+        })
     }
 }
