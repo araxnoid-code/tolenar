@@ -1,16 +1,7 @@
-use ndarray::{Array2, Axis};
-use tolenar::{AddTool, PermuteTool, mae, mae_backward};
+use ndarray::{Array1, Array2, Array3, ArrayView3, Axis};
+use tolenar::{AddTool, MLP, MLPLossFn, PermuteTool, mae, mae_backward};
 
 fn main() {
-    let a = [1, 2, 3, 4, 5];
-    let b = [1, 2, 3, 4, 5];
-
-    a.iter()
-        .enumerate()
-        .zip(b.iter())
-        .rev()
-        .for_each(|((e, i), ii)| println!("{e}.{i}.{ii}"));
-
     //     let (mut add_1, out_1) = AddTool::new(Array2::<f32>::ones([2, 2]), Array2::<f32>::ones([2, 2]));
     //     let (mut add_2, out_2) = AddTool::new(out_1.view(), Array2::<f32>::ones([2, 2]));
     //     let mut add_2_view_grad = add_2.gradient_to_view_mut().unwrap();
@@ -18,7 +9,17 @@ fn main() {
     //     let (mut view_1, out_3) = PermuteTool::new([0, 1], &out_2, &mut add_2_view_grad);
     //     let (view_1, out_4) = PermuteTool::new([1, 0], &out_3, view_1.gradient_to_view_mut());
 
-    // let array_1 = Array2::<f32>::zeros([2, 2]);
+    let array_2 = Array2::<f32>::zeros([2, 2]);
+    let array_3 = Array2::<f32>::zeros([2, 2]);
+
+    let array_1 = Array2::<f32>::zeros([32, 2]);
+    let mut mlp: MLP<f32, 2> = MLP::new((2, 4), [(4, 8), (8, 8)], (8, 1), MLPLossFn::MAE);
+
+    let a = mlp.forward(&array_1, &array_2).unwrap();
+    mlp.backward(&a, &array_1, &array_2, &array_3.view());
+
+    // let data = array_1 + array_2;
+
     // let array_2 = Array2::<f32>::zeros([2, 2]);
     // let array_3 = Array2::<f32>::zeros([2, 2]);
     // mae(&array_1, &array_2);
