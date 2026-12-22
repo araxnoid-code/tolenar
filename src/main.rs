@@ -1,5 +1,5 @@
 use ndarray::{Array1, Array2, Array3, ArrayView3, Axis};
-use tolenar::{AddTool, MLP, MLPLossFn, PermuteTool, mae, mae_backward};
+use tolenar::{MLP, MLPLossFn, SgdInit, mae, mae_backward};
 
 fn main() {
     //     let (mut add_1, out_1) = AddTool::new(Array2::<f32>::ones([2, 2]), Array2::<f32>::ones([2, 2]));
@@ -13,10 +13,16 @@ fn main() {
     let array_3 = Array2::<f32>::zeros([2, 2]);
 
     let array_1 = Array2::<f32>::zeros([32, 2]);
-    let mut mlp: MLP<f32, 2> = MLP::new((2, 4), [(4, 8), (8, 8)], (8, 1), MLPLossFn::MAE);
+    let mut mlp = MLP::new(
+        (2, 4),
+        [(4, 8), (8, 8)],
+        (8, 1),
+        MLPLossFn::MAE,
+        SgdInit::new(0.1),
+    );
 
     let a = mlp.forward(&array_1, &array_2).unwrap();
-    mlp.backward(&a, &array_1, &array_2, &array_3.view());
+    mlp.backward(&a, &array_1.view(), &array_2, &array_3.view());
 
     // let data = array_1 + array_2;
 
