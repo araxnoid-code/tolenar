@@ -1,6 +1,6 @@
-use std::ops::{Add, Mul, Sub};
+use std::ops::{Mul, Sub};
 
-use ndarray::{Array, ArrayBase, Dim, Dimension, IntoNdProducer, OwnedRepr, RawData, Zip};
+use ndarray::{ArrayBase, Dim, Dimension, IntoNdProducer, OwnedRepr, RawData, Zip};
 use num_traits::Float;
 
 use crate::TolenarErr;

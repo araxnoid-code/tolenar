@@ -3,7 +3,7 @@ pub enum MLPLossFn {
     MSE,
 }
 
-pub enum MLPActivationFn<Arr> {
+pub enum MLPActivationFn {
     Identity,
-    Relu(Option<Arr>),
+    Relu,
 }

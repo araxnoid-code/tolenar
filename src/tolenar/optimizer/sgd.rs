@@ -1,7 +1,14 @@
-use std::ops::{AddAssign, Deref, DerefMut, Mul, Sub, SubAssign};
+use std::ops::{Deref, DerefMut, Mul, SubAssign};
 
 use crate::{Optimizer, OptimizerInit};
 
+/// # SgdInit
+/// initializer for `Sgd`
+///
+/// SGD formula:
+/// ```md
+/// w_new = w_old - lr * gradient
+/// ```
 pub struct SgdInit<F> {
     pub lr: F,
 }
@@ -17,15 +24,30 @@ where
     F: Copy,
 {
     type Optim = Sgd<A, F>;
+
+    /// Returns a `Sgd` struct based on the array of weights to be updated and the learning rate (lr) from the `SgdInit` property.
     fn new_optim(&self, array: A) -> Self::Optim {
         Sgd::new(array, self.lr)
     }
 }
 
-//
+/// # Sgd
+/// Type that runs the SGD optimizer
+///
+/// SGD formula:
+/// ```md
+/// w_new = w_old - lr * gradient
+/// ```
 pub struct Sgd<A, F> {
     pub array: A,
     pub lr: F,
+}
+
+impl<A, F> Sgd<A, F> {
+    /// Accepts an array as the weight to be updated and the learning rate (lr).
+    pub fn new(array: A, lr: F) -> Sgd<A, F> {
+        Self { array, lr }
+    }
 }
 
 impl<A, F, G, Out> Optimizer<G> for Sgd<A, F>
@@ -34,15 +56,13 @@ where
     for<'a> &'a G: Mul<F, Output = Out>,
     for<'a> A: SubAssign<&'a Out>,
 {
+    /// SGD formula:
+    /// ```md
+    /// w_new = w_old - lr * gradient
+    /// ```
     fn optim(&mut self, gradient: &G) {
         let lr = self.lr;
         self.sub_assign(&gradient.mul(lr));
-    }
-}
-
-impl<A, F> Sgd<A, F> {
-    pub fn new(array: A, lr: F) -> Sgd<A, F> {
-        Self { array, lr }
     }
 }
 

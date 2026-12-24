@@ -3,9 +3,7 @@ use std::{
     ops::{AddAssign, Deref, DerefMut, Mul, Sub},
 };
 
-use ndarray::{
-    Array2, ArrayBase, ArrayView2, Axis, Data, Dim, Dimension, OwnedRepr, RawData, linalg::Dot,
-};
+use ndarray::{Array2, ArrayBase, ArrayView2, Axis, Data, Dim, Dimension, RawData, linalg::Dot};
 use ndarray_rand::{
     RandomExt,
     rand_distr::{Distribution, Normal, StandardNormal},
@@ -14,14 +12,14 @@ use num_traits::Float;
 
 use crate::{
     MLPActivationFn, MLPForwardOutput, MLPLossFn, Optimizer, OptimizerInit, TolenarErr, mae,
-    mae_backward, mse, mse_backward, relu,
+    mae_backward, mse, mse_backward, relu, relu_backward,
 };
 
-pub struct MLP<F, Optim, const N: usize> {
+pub struct MLP<Optim, const N: usize> {
     // INPUT
-    pub input_size: (usize, usize, MLPActivationFn<Array2<F>>),
-    pub hidden_size: [(usize, usize, MLPActivationFn<Array2<F>>); N],
-    pub output_size: (usize, usize, MLPActivationFn<Array2<F>>),
+    pub input_size: (usize, usize, MLPActivationFn),
+    pub hidden_size: [(usize, usize, MLPActivationFn); N],
+    pub output_size: (usize, usize, MLPActivationFn),
 
     // CONF
     pub loss_fn: MLPLossFn,
@@ -35,14 +33,14 @@ pub struct MLP<F, Optim, const N: usize> {
     pub output_bias: Optim,
 }
 
-impl<F, Optim, const N: usize> MLP<F, Optim, N> {
-    pub fn new<OptimInit>(
-        input_size: (usize, usize, MLPActivationFn<Array2<F>>),
-        hidden_size: [(usize, usize, MLPActivationFn<Array2<F>>); N],
-        output_size: (usize, usize, MLPActivationFn<Array2<F>>),
+impl<Optim, const N: usize> MLP<Optim, N> {
+    pub fn new<F, OptimInit>(
+        input_size: (usize, usize, MLPActivationFn),
+        hidden_size: [(usize, usize, MLPActivationFn); N],
+        output_size: (usize, usize, MLPActivationFn),
         loss_fn: MLPLossFn,
         optimizer_init: OptimInit,
-    ) -> MLP<F, Optim, N>
+    ) -> MLP<Optim, N>
     where
         OptimInit: OptimizerInit<Array2<F>, F, Optim = Optim>,
         F: Float,
@@ -93,7 +91,7 @@ impl<F, Optim, const N: usize> MLP<F, Optim, N> {
         }
     }
 
-    pub fn predict<Repr>(&self, input: &ArrayBase<Repr, Dim<[usize; 2]>, F>) -> Array2<F>
+    pub fn predict<F, Repr>(&self, input: &ArrayBase<Repr, Dim<[usize; 2]>, F>) -> Array2<F>
     where
         Optim: Deref<Target = Array2<F>>,
         Dim<[usize; 2]>: Dimension,
@@ -102,7 +100,7 @@ impl<F, Optim, const N: usize> MLP<F, Optim, N> {
         ArrayBase<Repr, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
     {
         let mut input_layer = input.dot(&self.input_weight) + self.input_bias.deref();
-        if let MLPActivationFn::Relu(_) = self.input_size.2 {
+        if let MLPActivationFn::Relu = self.input_size.2 {
             input_layer = relu(&input_layer);
         };
 
@@ -113,7 +111,7 @@ impl<F, Optim, const N: usize> MLP<F, Optim, N> {
             .zip(self.hidden_size.iter())
         {
             input_layer = input_layer.dot(weight.deref()) + bias.deref();
-            if let MLPActivationFn::Relu(_) = activate_fn {
+            if let MLPActivationFn::Relu = activate_fn {
                 input_layer = relu(&input_layer);
             };
         }
@@ -122,13 +120,13 @@ impl<F, Optim, const N: usize> MLP<F, Optim, N> {
             MLPActivationFn::Identity => {
                 input_layer.dot(self.output_weight.deref()) + self.output_bias.deref()
             }
-            MLPActivationFn::Relu(_) => {
+            MLPActivationFn::Relu => {
                 relu(&(input_layer.dot(self.output_weight.deref()) + self.output_bias.deref()))
             }
         }
     }
 
-    pub fn backward<ReprI, ReprL, ReprG>(
+    pub fn backward<F, ReprI, ReprL, ReprG>(
         &mut self,
         mlp_forward: &MLPForwardOutput<F>,
         input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
@@ -158,10 +156,14 @@ impl<F, Optim, const N: usize> MLP<F, Optim, N> {
             loss: _loss,
         } = mlp_forward;
 
-        let loss_gradient = match self.loss_fn {
+        let mut loss_gradient = match self.loss_fn {
             MLPLossFn::MAE => mae_backward(label, output_layer, gradient)?,
             MLPLossFn::MSE => mse_backward(label, output_layer, gradient)?,
         };
+
+        if let MLPActivationFn::Relu = &mut self.output_size.2 {
+            loss_gradient = relu_backward(output_layer, &loss_gradient);
+        }
 
         // OUTPUT
         if self.output_bias.shape() == loss_gradient.shape() {
@@ -176,13 +178,19 @@ impl<F, Optim, const N: usize> MLP<F, Optim, N> {
             .optim(&hidden_layer.last().unwrap().t().dot(&loss_gradient));
 
         // HIDDEN
-        for ((i, hidden_weight), hidden_bias) in self
+        for (i, (hidden_weight, hidden_bias)) in self
             .hidden_weights
             .iter_mut()
-            .enumerate()
             .zip(self.hidden_bias.iter_mut())
+            .enumerate()
             .rev()
         {
+            // ACITIVATION
+            if let MLPActivationFn::Relu = &mut self.hidden_size[i].2 {
+                hidden_gradient = relu_backward(&hidden_layer[i], &hidden_gradient);
+            }
+
+            // WEIGHT AND BIAS
             if hidden_bias.shape() == hidden_gradient.shape() {
                 hidden_bias.optim(&hidden_gradient);
             } else {
@@ -205,6 +213,10 @@ impl<F, Optim, const N: usize> MLP<F, Optim, N> {
         }
 
         // INPUT
+        if let MLPActivationFn::Relu = &mut self.input_size.2 {
+            hidden_gradient = relu_backward(input_layer, &hidden_gradient);
+        }
+
         if self.input_bias.shape() == hidden_gradient.shape() {
             self.input_bias.optim(&hidden_gradient);
         } else {
@@ -220,8 +232,8 @@ impl<F, Optim, const N: usize> MLP<F, Optim, N> {
         Ok(())
     }
 
-    pub fn forward<ReprI, ReprL>(
-        &mut self,
+    pub fn forward<F, ReprI, ReprL>(
+        &self,
         input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
         label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
     ) -> Result<MLPForwardOutput<F>, TolenarErr>
@@ -235,9 +247,8 @@ impl<F, Optim, const N: usize> MLP<F, Optim, N> {
         ArrayBase<ReprI, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
     {
         let mut input_layer = input.dot(&self.input_weight) + self.input_bias.deref();
-        if let MLPActivationFn::Relu(arr) = &mut self.input_size.2 {
-            *arr = Some(input_layer);
-            input_layer = relu(arr.as_ref().unwrap());
+        if let MLPActivationFn::Relu = &self.input_size.2 {
+            input_layer = relu(&input_layer);
         }
 
         let mut hidden_layer = Vec::<Array2<F>>::with_capacity(self.hidden_size.len());
@@ -246,26 +257,25 @@ impl<F, Optim, const N: usize> MLP<F, Optim, N> {
             .zip(self.hidden_bias.iter())
             .enumerate()
             .for_each(|(i, (weight, bias))| {
-                if i == 0 {
-                    let mut out = input_layer.dot(weight.deref()) + bias.deref();
-                    if let MLPActivationFn::Relu(arr) = &mut self.input_size.2 {
-                        *arr = Some(out);
-                        out = relu(arr.as_ref().unwrap());
-                    }
-                    hidden_layer.push(out);
+                let hidden = if i == 0 {
+                    &input_layer
                 } else {
-                    let hidden = hidden_layer.get(i - 1).unwrap();
-                    let mut out = hidden.dot(weight.deref()) + bias.deref();
-                    if let MLPActivationFn::Relu(arr) = &mut self.input_size.2 {
-                        *arr = Some(out);
-                        out = relu(arr.as_ref().unwrap());
-                    }
-                    hidden_layer.push(out);
+                    hidden_layer.get(i - 1).unwrap()
+                };
+
+                let mut out = hidden.dot(weight.deref()) + bias.deref();
+                if let MLPActivationFn::Relu = &self.hidden_size[i].2 {
+                    out = relu(&out);
                 }
+                hidden_layer.push(out);
             });
 
-        let output_layer =
+        let mut output_layer =
             hidden_layer.last().unwrap().dot(self.output_weight.deref()) + self.output_bias.deref();
+
+        if let MLPActivationFn::Relu = &self.output_size.2 {
+            output_layer = relu(&output_layer);
+        }
 
         let loss = match self.loss_fn {
             MLPLossFn::MAE => mae(label, &output_layer)?,
