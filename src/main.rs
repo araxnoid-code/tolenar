@@ -1,5 +1,5 @@
 use ndarray::{Array1, Array2, Array3, ArrayView3, Axis};
-use tolenar::{MLP, MLPLossFn, SgdInit, mae, mae_backward};
+use tolenar::{MLP, MLPLossFn, SgdInit, mae, mae_backward, relu};
 
 fn main() {
     //     let (mut add_1, out_1) = AddTool::new(Array2::<f32>::ones([2, 2]), Array2::<f32>::ones([2, 2]));
@@ -12,17 +12,25 @@ fn main() {
     let array_2 = Array2::<f32>::zeros([2, 2]);
     let array_3 = Array2::<f32>::zeros([2, 2]);
 
-    let array_1 = Array2::<f32>::zeros([32, 2]);
-    let mut mlp = MLP::new(
-        (2, 4),
-        [(4, 8), (8, 8)],
-        (8, 1),
-        MLPLossFn::MAE,
-        SgdInit::new(0.1),
-    );
+    // relu(&array_2);
+    // let relu = Relu {};
+    // let id = Identity {};
 
-    let a = mlp.forward(&array_1, &array_2).unwrap();
-    mlp.backward(&a, &array_1.view(), &array_2, &array_3.view());
+    // let a = id.forward(&array_2);
+    // let a = relu.forward(&array_2);
+
+    let array_1 = Array2::<f32>::zeros([32, 2]);
+    // let mut mlp = MLP::new(
+    //     (2, 4),
+    //     [(4, 8), (8, 8)],
+    //     (8, 1),
+    //     MLPLossFn::MAE,
+    //     SgdInit::new(0.1),
+    // );
+
+    // let a = mlp.forward(&array_1, &array_2).unwrap();
+    // mlp.backward(&a, &array_1.view(), &array_2, &array_3.view())
+    //     .unwrap();
 
     // let data = array_1 + array_2;
 
