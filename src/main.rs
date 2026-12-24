@@ -1,52 +1,63 @@
-use ndarray::{Array1, Array2, Array3, ArrayView3, Axis};
+use ndarray::{Array, Array1, Array2, Array3, ArrayView3, Axis};
 use tolenar::{
-    MLP, MLPLossFn, OptimizerInit, SgdInit, mae, mae_backward, relu, sigmoid_backward_post_activate,
+    MAE, MLP, MLPActivationFn, OptimizerInit, SgdInit, mae, mae_backward, relu,
+    sigmoid_backward_post_activate,
 };
 
+// fn main() {
+//     let vec = (0..32).map(|i| i as f32).collect::<Vec<f32>>();
+//     let input = Array2::<f32>::from_shape_vec([32, 1], vec).unwrap();
+//
+//     let vec = (0..32).map(|i| i as f32 * 2.).collect::<Vec<f32>>();
+//     let label = Array2::<f32>::from_shape_vec([32, 1], vec).unwrap();
+//
+//     let mut mlp = MLP::new(
+//         (1, 4, MLPActivationFn::Identity),
+//         [(4, 4, MLPActivationFn::Identity)],
+//         (4, 1, MLPActivationFn::Identity),
+//         MLPLossFn::MSE,
+//         SgdInit::new(0.0001),
+//     );
+//
+//     for epoch in 0..32 {
+//         let mlp_forward_output = mlp.forward(&input, &label).unwrap();
+//         println!("loss: {}", mlp_forward_output.loss);
+//
+//         let gradient = Array2::<f32>::ones([1, 1]);
+//         let broadcasted = gradient.broadcast([32, 1]).unwrap();
+//         mlp.backward(&mlp_forward_output, &input, &label, &broadcasted)
+//             .unwrap();
+//     }
+//
+//     let predict = mlp.predict(&input);
+//     println!("{}", predict);
+//     println!("actual\n{}", label);
+// }
+
 fn main() {
-    //     let (mut add_1, out_1) = AddTool::new(Array2::<f32>::ones([2, 2]), Array2::<f32>::ones([2, 2]));
-    //     let (mut add_2, out_2) = AddTool::new(out_1.view(), Array2::<f32>::ones([2, 2]));
-    //     let mut add_2_view_grad = add_2.gradient_to_view_mut().unwrap();
+    let input = Array2::from_shape_vec([4, 2], vec![0., 0., 0., 1., 1., 0., 1., 1.]).unwrap();
+    let label = Array2::from_shape_vec([4, 1], vec![0., 1., 1., 0.]).unwrap();
+
+    let mut mlp = MLP::new(
+        (2, 4, MLPActivationFn::Relu),     // ← ReLU!
+        [(4, 4, MLPActivationFn::Relu)],   // ← ReLU!
+        (4, 1, MLPActivationFn::Identity), // ← Identity untuk output
+        MAE,
+        SgdInit::new(0.01),
+        42,
+    );
     //
-    //     let (mut view_1, out_3) = PermuteTool::new([0, 1], &out_2, &mut add_2_view_grad);
-    //     let (view_1, out_4) = PermuteTool::new([1, 0], &out_3, view_1.gradient_to_view_mut());
+    for epoch in 0..32 {
+        let mlp_forward_output = mlp.forward(&input, &label).unwrap();
+        println!("loss: {}", mlp_forward_output.loss);
 
-    // let optim_init = SgdInit::new(0.1);
+        let gradient = Array2::<f32>::ones([1, 1]);
+        let broadcasted = gradient.broadcast([4, 1]).unwrap();
+        mlp.backward(&mlp_forward_output, &input, &label, &broadcasted)
+            .unwrap();
+    }
 
-    //     optim_init.new_optim(array_2);
-    //
-    //     sigmoid_backward_post_activate(post_activate, gradient);
-
-    // let array_1 = Array2::<f32>::zeros([32, 2]);
-    // let array_2 = Array2::<f32>::zeros([2, 2]);
-    // let array_3 = Array2::<f32>::zeros([2, 2]);
-
-    // sigmoid_backward_post_activate(&array_1, &array_2);
-    // sigmoid_backward_post_activate(&array_3, &array_2.view());
-
-    // relu(&array_2);
-    // let relu = Relu {};
-    // let id = Identity {};
-
-    // let a = id.forward(&array_2);
-    // let a = relu.forward(&array_2);
-
-    // let mut mlp = MLP::new(
-    //     (2, 4),
-    //     [(4, 8), (8, 8)],
-    //     (8, 1),
-    //     MLPLossFn::MAE,
-    //     SgdInit::new(0.1),
-    // );
-
-    // let a = mlp.forward(&array_1, &array_2).unwrap();
-    // mlp.backward(&a, &array_1.view(), &array_2, &array_3.view())
-    //     .unwrap();
-
-    // let data = array_1 + array_2;
-
-    // let array_2 = Array2::<f32>::zeros([2, 2]);
-    // let array_3 = Array2::<f32>::zeros([2, 2]);
-    // mae(&array_1, &array_2);
-    // mae_backward(&array_1, &array_2, &array_3);
+    let predict = mlp.predict(&input);
+    println!("pred\n{}", predict);
+    println!("actual\n{}", label);
 }

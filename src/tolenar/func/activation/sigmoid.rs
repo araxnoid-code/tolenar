@@ -1,4 +1,4 @@
-use ndarray::{Array, Dim, Dimension, IntoNdProducer, Zip};
+use ndarray::{Array, IntoNdProducer, Zip};
 use num_traits::Float;
 
 /// # sigmoid
