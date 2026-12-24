@@ -42,37 +42,58 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         loss_fn: Loss,
         optimizer_init: OptimInit,
         seed: u64,
-    ) -> MLP<Optim, Loss, N>
+    ) -> Result<MLP<Optim, Loss, N>, TolenarErr>
     where
         OptimInit: OptimizerInit<Array2<F>, F, Optim = Optim>,
         F: Float,
         StandardNormal: Distribution<F>,
     {
         let mut rng = SmallRng::seed_from_u64(seed);
-        let std_dev = ((F::one() + F::one()) / F::from(input_size.0).unwrap()).sqrt();
+        let std_dev = ((F::one() + F::one())
+            / F::from(input_size.0).ok_or(TolenarErr::Model(String::from(
+                "MLP::new. failed to cast usize to F",
+            )))?)
+        .sqrt();
 
         let input_weight = optimizer_init.new_optim(Array2::random_using(
             (input_size.0, input_size.1),
-            Normal::new(F::zero(), std_dev).unwrap(),
+            Normal::new(F::zero(), std_dev).map_err(|err| {
+                TolenarErr::NDArrayNormalError(
+                    String::from("MLP::new. External Library (ndarray_rand) err"),
+                    err,
+                )
+            })?,
             &mut rng,
         ));
 
         let input_bias = optimizer_init.new_optim(Array2::<F>::zeros([1, input_size.1]));
 
-        let std_dev = ((F::one() + F::one()) / F::from(output_size.0).unwrap()).sqrt();
+        let std_dev = ((F::one() + F::one())
+            / F::from(output_size.0).ok_or(TolenarErr::Model(String::from(
+                "MLP::new. failed to cast usize to F",
+            )))?)
+        .sqrt();
         let output_weight = optimizer_init.new_optim(Array2::random_using(
             (output_size.0, output_size.1),
-            Normal::new(F::zero(), std_dev).unwrap(),
+            Normal::new(F::zero(), std_dev).map_err(|err| {
+                TolenarErr::NDArrayNormalError(
+                    String::from("MLP::new. External Library (ndarray_rand) err"),
+                    err,
+                )
+            })?,
             &mut rng,
         ));
         let output_bias = optimizer_init.new_optim(Array2::<F>::zeros([1, output_size.1]));
 
         let hidden_weights: [Optim; N] = array::from_fn(|i| {
             let size = &hidden_size[i];
-            let std_dev = ((F::one() + F::one()) / F::from(size.0).unwrap()).sqrt();
+            let std_dev = ((F::one() + F::one())
+                / F::from(size.0).expect("MLP::new. failed to cast usize to F"))
+            .sqrt();
             optimizer_init.new_optim(Array2::random_using(
                 (size.0, size.1),
-                Normal::new(F::zero(), std_dev).unwrap(),
+                Normal::new(F::zero(), std_dev)
+                    .expect("MLP::new. External Library (ndarray_rand) err"),
                 &mut rng,
             ))
         });
@@ -81,7 +102,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             optimizer_init.new_optim(Array2::<F>::zeros([1, size.1]))
         });
 
-        Self {
+        Ok(Self {
             input_size,
             output_size,
             hidden_size,
@@ -94,7 +115,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             hidden_bias,
             output_weight,
             output_bias,
-        }
+        })
     }
 
     pub fn predict<F, Repr>(&self, input: &ArrayBase<Repr, Dim<[usize; 2]>, F>) -> Array2<F>
@@ -168,10 +189,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             loss: _loss,
         } = mlp_forward;
 
-        let mut loss_gradient = self
-            .loss_fn
-            .backward(label, output_layer, gradient)
-            .unwrap();
+        let mut loss_gradient = self.loss_fn.backward(label, output_layer, gradient)?;
 
         if let MLPActivationFn::Relu = &mut self.output_size.2 {
             loss_gradient = relu_backward(output_layer, &loss_gradient);
@@ -186,8 +204,15 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         };
 
         let mut hidden_gradient = loss_gradient.dot(&self.output_weight.t());
-        self.output_weight
-            .optim(&hidden_layer.last().unwrap().t().dot(&loss_gradient));
+        self.output_weight.optim(
+            &hidden_layer
+                .last()
+                .ok_or(TolenarErr::Model(String::from(
+                    "MLP::backward. hidden layer has no output",
+                )))?
+                .t()
+                .dot(&loss_gradient),
+        );
 
         // HIDDEN
         for (i, (hidden_weight, hidden_bias)) in self
@@ -214,7 +239,11 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
                 );
             }
             let input = if i != 0 {
-                hidden_layer.get(i - 1).unwrap()
+                hidden_layer
+                    .get(i - 1)
+                    .ok_or(TolenarErr::Model(String::from(
+                        "MLP::backward. Failed to access the output of the hidden layer before n (n - 1)",
+                    )))?
             } else {
                 input_layer
             };
@@ -270,11 +299,11 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             .iter()
             .zip(self.hidden_bias.iter())
             .enumerate()
-            .for_each(|(i, (weight, bias))| {
+            .try_for_each(|(i, (weight, bias))| {
                 let hidden = if i == 0 {
                     &input_layer
                 } else {
-                    hidden_layer.get(i - 1).unwrap()
+                    hidden_layer.get(i - 1).ok_or(TolenarErr::Model(String::from("MLP::forward. Failed to access the output of the hidden layer before n (n - 1)")))?
                 };
 
                 let mut out = hidden.dot(weight.deref()) + bias.deref();
@@ -282,10 +311,16 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
                     out = relu(&out);
                 }
                 hidden_layer.push(out);
-            });
+                Ok::<(), TolenarErr>(())
+            })?;
 
-        let mut output_layer =
-            hidden_layer.last().unwrap().dot(self.output_weight.deref()) + self.output_bias.deref();
+        let mut output_layer = hidden_layer
+            .last()
+            .ok_or(TolenarErr::Model(String::from(
+                "MLP::forward. hidden layer has no output",
+            )))?
+            .dot(self.output_weight.deref())
+            + self.output_bias.deref();
 
         if let MLPActivationFn::Relu = &self.output_size.2 {
             output_layer = relu(&output_layer);

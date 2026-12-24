@@ -45,7 +45,8 @@ fn main() {
         MAE,
         SgdInit::new(0.01),
         42,
-    );
+    )
+    .unwrap();
     //
     for epoch in 0..32 {
         let mlp_forward_output = mlp.forward(&input, &label).unwrap();

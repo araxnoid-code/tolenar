@@ -73,7 +73,9 @@ where
         .and(pred)
         .map_collect(|label, pred| (label - pred).powi(2))
         .sum()
-        / F::from(pred.len()).ok_or(TolenarErr::Loss(String::from("mse. failed to cast")))?)
+        / F::from(pred.len()).ok_or(TolenarErr::Loss(String::from(
+            "mse. failed to cast usize to F",
+        )))?)
 }
 
 /// # MSE (Mean Squared Error)
@@ -99,7 +101,9 @@ where
     F: Mul<&'a F, Output = F>,
 {
     let n_recip = F::from(pred.len())
-        .ok_or(TolenarErr::Loss(String::from("mse. failed to cast")))?
+        .ok_or(TolenarErr::Loss(String::from(
+            "mse. failed to cast usize to F",
+        )))?
         .recip();
 
     Ok(Zip::from(label)

@@ -72,7 +72,9 @@ where
         .and(pred)
         .map_collect(|label, pred| (label - pred).abs())
         .sum()
-        / F::from(pred.len()).ok_or(TolenarErr::Loss(String::from("mae. failed to cast")))?)
+        / F::from(pred.len()).ok_or(TolenarErr::Loss(String::from(
+            "mae. failed to cast usize to F",
+        )))?)
 }
 
 /// # MAE (Mean Absolute Error) Backward function
@@ -97,7 +99,9 @@ where
     &'a F: Sub<&'a F, Output = F>,
 {
     let n_recip = F::from(pred.len())
-        .ok_or(TolenarErr::Loss(String::from("mae. failed to cast")))?
+        .ok_or(TolenarErr::Loss(String::from(
+            "mae. failed to cast usize to F",
+        )))?
         .recip();
 
     Ok(Zip::from(label)

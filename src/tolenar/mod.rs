@@ -1,9 +1,6 @@
 mod model;
 pub use model::*;
 
-mod gradient;
-pub use gradient::*;
-
 mod func;
 pub use func::*;
 
