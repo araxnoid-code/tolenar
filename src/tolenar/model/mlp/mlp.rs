@@ -13,7 +13,7 @@ use num_traits::Float;
 
 use crate::{
     LossFn, MLPActivationFn, MLPForwardOutput, Optimizer, OptimizerInit, TolenarErr, relu,
-    relu_backward,
+    relu_backward, sigmoid, sigmoid_backward_post_activate,
 };
 
 pub struct MLP<Optim, Loss, const N: usize> {
@@ -127,9 +127,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         ArrayBase<Repr, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
     {
         let mut input_layer = input.dot(&self.input_weight) + self.input_bias.deref();
-        if let MLPActivationFn::Relu = self.input_size.2 {
-            input_layer = relu(&input_layer);
-        };
+        Self::activation_layer(&mut input_layer, &self.input_size.2);
 
         for ((weight, bias), (_, _, activate_fn)) in self
             .hidden_weights
@@ -138,19 +136,13 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             .zip(self.hidden_size.iter())
         {
             input_layer = input_layer.dot(weight.deref()) + bias.deref();
-            if let MLPActivationFn::Relu = activate_fn {
-                input_layer = relu(&input_layer);
-            };
+            Self::activation_layer(&mut input_layer, activate_fn);
         }
 
-        match self.output_size.2 {
-            MLPActivationFn::Identity => {
-                input_layer.dot(self.output_weight.deref()) + self.output_bias.deref()
-            }
-            MLPActivationFn::Relu => {
-                relu(&(input_layer.dot(self.output_weight.deref()) + self.output_bias.deref()))
-            }
-        }
+        let mut output_layer =
+            input_layer.dot(self.output_weight.deref()) + self.output_bias.deref();
+        Self::activation_layer(&mut output_layer, &self.output_size.2);
+        output_layer
     }
 
     pub fn backward<'b, F, ReprI, ReprL, ReprG>(
@@ -190,10 +182,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         } = mlp_forward;
 
         let mut loss_gradient = self.loss_fn.backward(label, output_layer, gradient)?;
-
-        if let MLPActivationFn::Relu = &mut self.output_size.2 {
-            loss_gradient = relu_backward(output_layer, &loss_gradient);
-        }
+        Self::activation_layer_backward(output_layer, &mut loss_gradient, &self.output_size.2);
 
         // OUTPUT
         if self.output_bias.shape() == loss_gradient.shape() {
@@ -223,9 +212,11 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             .rev()
         {
             // ACITIVATION
-            if let MLPActivationFn::Relu = &mut self.hidden_size[i].2 {
-                hidden_gradient = relu_backward(&hidden_layer[i], &hidden_gradient);
-            }
+            Self::activation_layer_backward(
+                &hidden_layer[i],
+                &mut hidden_gradient,
+                &self.hidden_size[i].2,
+            );
 
             // WEIGHT AND BIAS
             if hidden_bias.shape() == hidden_gradient.shape() {
@@ -254,9 +245,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         }
 
         // INPUT
-        if let MLPActivationFn::Relu = &mut self.input_size.2 {
-            hidden_gradient = relu_backward(input_layer, &hidden_gradient);
-        }
+        Self::activation_layer_backward(input_layer, &mut hidden_gradient, &self.input_size.2);
 
         if self.input_bias.shape() == hidden_gradient.shape() {
             self.input_bias.optim(&hidden_gradient);
@@ -279,8 +268,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
     ) -> Result<MLPForwardOutput<F>, TolenarErr>
     where
-        for<'a> Loss:
-            LossFn<ArrayBase<ReprL, Dim<[usize; 2]>, F>, Array2<F>, Array2<F>, ForwardOutput = F>,
+        Loss: LossFn<ArrayBase<ReprL, Dim<[usize; 2]>, F>, Array2<F>, Array2<F>, ForwardOutput = F>,
         Optim: Deref<Target = Array2<F>>,
         for<'a> &'a F: Sub<&'a F, Output = F>,
         Dim<[usize; 2]>: Dimension,
@@ -290,9 +278,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         ArrayBase<ReprI, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
     {
         let mut input_layer = input.dot(&self.input_weight) + self.input_bias.deref();
-        if let MLPActivationFn::Relu = &self.input_size.2 {
-            input_layer = relu(&input_layer);
-        }
+        Self::activation_layer(&mut input_layer, &self.input_size.2);
 
         let mut hidden_layer = Vec::<Array2<F>>::with_capacity(self.hidden_size.len());
         self.hidden_weights
@@ -307,9 +293,9 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
                 };
 
                 let mut out = hidden.dot(weight.deref()) + bias.deref();
-                if let MLPActivationFn::Relu = &self.hidden_size[i].2 {
-                    out = relu(&out);
-                }
+
+                Self::activation_layer(&mut out, &self.hidden_size[i].2);
+
                 hidden_layer.push(out);
                 Ok::<(), TolenarErr>(())
             })?;
@@ -322,9 +308,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             .dot(self.output_weight.deref())
             + self.output_bias.deref();
 
-        if let MLPActivationFn::Relu = &self.output_size.2 {
-            output_layer = relu(&output_layer);
-        }
+        Self::activation_layer(&mut output_layer, &self.output_size.2);
 
         let loss = self.loss_fn.forward(label, &output_layer)?;
 
@@ -334,5 +318,38 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             output_layer,
             loss,
         })
+    }
+
+    fn activation_layer<F>(array: &mut Array2<F>, activation: &MLPActivationFn)
+    where
+        F: Float,
+    {
+        match activation {
+            MLPActivationFn::Identity => (),
+            MLPActivationFn::Relu => {
+                *array = relu(array);
+            }
+            MLPActivationFn::Sigmoid => {
+                *array = sigmoid(array);
+            }
+        }
+    }
+
+    fn activation_layer_backward<F>(
+        array: &Array2<F>,
+        gradient: &mut Array2<F>,
+        activation: &MLPActivationFn,
+    ) where
+        F: Float,
+    {
+        match activation {
+            MLPActivationFn::Identity => (),
+            MLPActivationFn::Relu => {
+                *gradient = relu_backward(array, gradient);
+            }
+            MLPActivationFn::Sigmoid => {
+                *gradient = sigmoid_backward_post_activate(array, gradient);
+            }
+        }
     }
 }

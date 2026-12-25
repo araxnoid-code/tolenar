@@ -1,3 +1,5 @@
+use std::fmt::Debug;
+
 use ndarray::{Array, Array1, Array2, Array3, ArrayView3, Axis};
 use tolenar::{
     MAE, MLP, MLPActivationFn, OptimizerInit, SgdInit, mae, mae_backward, relu,
@@ -57,8 +59,4 @@ fn main() {
         mlp.backward(&mlp_forward_output, &input, &label, &broadcasted)
             .unwrap();
     }
-
-    let predict = mlp.predict(&input);
-    println!("pred\n{}", predict);
-    println!("actual\n{}", label);
 }
