@@ -3,9 +3,9 @@ use std::fmt::Debug;
 use ndarray::{Array, Array1, Array2, Array3, ArrayView3, Axis};
 use ndarray_rand::{RandomExt, rand_distr::Uniform};
 use tolenar::{
-    MAE, MLP, MLPActivationFn, OptimizerInit, SgdInit, mae, mae_backward, relu,
+    MAE, MLP, MLPActivationFn, OptimizerInit, SgdInit, cross_entropy_loss, mae, mae_backward, relu,
     sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
-    softmax_backward_pre_activate,
+    softmax_backward_pre_activate, softmax_cross_entropy_loss,
 };
 
 // fn main() {
@@ -43,6 +43,8 @@ fn main() {
     let grad = Array2::random([16, 4], Uniform::new(0.1, 1.).unwrap());
     println!("{}", 1e-7);
 
+    cross_entropy_loss::<_, _, _, _>(&pred, &grad, 16).unwrap();
+    softmax_cross_entropy_loss(&pred, &grad, 1, 16).unwrap();
     // softmax(&pred, 2);
     // softmax_backward_post_activate(&pred, &grad, 0);
     // softmax_backward_pre_activate(&pred, &grad, 0);

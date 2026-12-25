@@ -1,4 +1,4 @@
-use std::ops::{Add, Div, Neg};
+use std::ops::{Add, Div};
 
 use ndarray::{Array, ArrayRef, Dim, Dimension, IntoNdProducer, RemoveAxis, Zip};
 use num_traits::Float;
@@ -21,7 +21,7 @@ pub fn cross_entropy_loss<'a, L, P, D, F>(
 ) -> Result<F, TolenarErr>
 where
     F: 'a + Float,
-    for<'f> &'f F: Neg<Output = F> + Add<F, Output = F>,
+    for<'f> &'f F: Add<F, Output = F>,
     Dim<D>: Dimension,
     &'a L: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
     &'a P: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
@@ -32,7 +32,7 @@ where
 
     Ok(Zip::from(label)
         .and(pred_prob)
-        .map_collect(|l, p| -l * (p + epsilon).ln())
+        .map_collect(|l, p| -*l * (p + epsilon).ln())
         .sum()
         / F::from(batch_size).ok_or(TolenarErr::Loss(String::from(
             "batch_cross_entropy_loss. failed to cast usize to F",
@@ -56,7 +56,7 @@ pub fn softmax_cross_entropy_loss<'a, L, D, F>(
 ) -> Result<F, TolenarErr>
 where
     F: 'static + Float,
-    for<'f> &'f F: Neg<Output = F> + Add<F, Output = F>,
+    for<'f> &'f F: Add<F, Output = F>,
     Dim<D>: Dimension + RemoveAxis,
     &'a L: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
     Array<F, Dim<D>>: Div<
@@ -72,7 +72,7 @@ where
 
     Ok(Zip::from(label)
         .and(&prop)
-        .map_collect(|l, p| -l * (p + epsilon).ln())
+        .map_collect(|l, p| -*l * (p + epsilon).ln())
         .sum()
         / F::from(batch_size).ok_or(TolenarErr::Loss(String::from(
             "batch_cross_entropy_loss. failed to cast usize to F",
