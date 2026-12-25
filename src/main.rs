@@ -5,6 +5,7 @@ use ndarray_rand::{RandomExt, rand_distr::Uniform};
 use tolenar::{
     MAE, MLP, MLPActivationFn, OptimizerInit, SgdInit, mae, mae_backward, relu,
     sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
+    softmax_backward_pre_activate,
 };
 
 // fn main() {
@@ -42,8 +43,9 @@ fn main() {
     let grad = Array2::random([16, 4], Uniform::new(0.1, 1.).unwrap());
     println!("{}", pred);
 
-    // softmax(input, axis)
+    softmax(&pred, 2);
     softmax_backward_post_activate(&pred, &grad, 0);
+    softmax_backward_pre_activate(&pred, &grad, 0);
     // let softmax = softamx(&pred.view(), 1);
     // println!("{}", softmax);
     // println!("{}", softmax.sum_axis(Axis(1)));
