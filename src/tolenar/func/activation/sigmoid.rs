@@ -15,7 +15,7 @@ where
 }
 
 /// # sigmoid_backward_post_activate
-/// Receives an array derived from the sigmoid output.
+/// Receives an array derived from the corresponding sigmoid output.
 /// ```md
 /// # Input
 /// sigmoid(x) = 1/(1 - e^x)
@@ -40,7 +40,7 @@ where
 }
 
 /// # sigmoid_backward_pre_activate
-/// Accepts an array derived from sigmoid input.
+/// Receives an array derived from the corresponding sigmoid input.
 /// ```md
 /// sigmoid(x) = 1/(1 - e^x)
 /// d_sigmoid(x)/d_x = sigmoid(x) * (1 - sigmoid(x))

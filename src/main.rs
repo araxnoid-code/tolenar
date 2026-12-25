@@ -1,9 +1,10 @@
 use std::fmt::Debug;
 
 use ndarray::{Array, Array1, Array2, Array3, ArrayView3, Axis};
+use ndarray_rand::{RandomExt, rand_distr::Uniform};
 use tolenar::{
     MAE, MLP, MLPActivationFn, OptimizerInit, SgdInit, mae, mae_backward, relu,
-    sigmoid_backward_post_activate,
+    sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
 };
 
 // fn main() {
@@ -37,26 +38,39 @@ use tolenar::{
 // }
 
 fn main() {
-    let input = Array2::from_shape_vec([4, 2], vec![0., 0., 0., 1., 1., 0., 1., 1.]).unwrap();
-    let label = Array2::from_shape_vec([4, 1], vec![0., 1., 1., 0.]).unwrap();
+    let pred = Array2::random([16, 4], Uniform::new(0.1, 1.).unwrap());
+    let grad = Array2::random([16, 4], Uniform::new(0.1, 1.).unwrap());
+    println!("{}", pred);
 
-    let mut mlp = MLP::new(
-        (2, 4, MLPActivationFn::Relu),     // ← ReLU!
-        [(4, 4, MLPActivationFn::Relu)],   // ← ReLU!
-        (4, 1, MLPActivationFn::Identity), // ← Identity untuk output
-        MAE,
-        SgdInit::new(0.01),
-        42,
-    )
-    .unwrap();
+    // softmax(input, axis)
+    softmax_backward_post_activate(&pred, &grad, 0);
+    // let softmax = softamx(&pred.view(), 1);
+    // println!("{}", softmax);
+    // println!("{}", softmax.sum_axis(Axis(1)));
+
+    //     let input = Array2::from_shape_vec([4, 2], vec![0., 0., 0., 1., 1., 0., 1., 1.]).unwrap();
+    //     let label = Array2::from_shape_vec([4, 1], vec![0., 1., 1., 0.]).unwrap();
     //
-    for epoch in 0..32 {
-        let mlp_forward_output = mlp.forward(&input, &label).unwrap();
-        println!("loss: {}", mlp_forward_output.loss);
-
-        let gradient = Array2::<f32>::ones([1, 1]);
-        let broadcasted = gradient.broadcast([4, 1]).unwrap();
-        mlp.backward(&mlp_forward_output, &input, &label, &broadcasted)
-            .unwrap();
-    }
+    //     softamx(&input, 2);
+    //     // input.exp();
+    //
+    //     let mut mlp = MLP::new(
+    //         (2, 4, MLPActivationFn::Relu),     // ← ReLU!
+    //         [(4, 4, MLPActivationFn::Relu)],   // ← ReLU!
+    //         (4, 1, MLPActivationFn::Identity), // ← Identity untuk output
+    //         MAE,
+    //         SgdInit::new(0.01),
+    //         42,
+    //     )
+    //     .unwrap();
+    //     //
+    //     for epoch in 0..32 {
+    //         let mlp_forward_output = mlp.forward(&input, &label).unwrap();
+    //         println!("loss: {}", mlp_forward_output.loss);
+    //
+    //         let gradient = Array2::<f32>::ones([1, 1]);
+    //         let broadcasted = gradient.broadcast([4, 1]).unwrap();
+    //         mlp.backward(&mlp_forward_output, &input, &label, &broadcasted)
+    //             .unwrap();
+    //     }
 }
