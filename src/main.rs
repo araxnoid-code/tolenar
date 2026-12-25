@@ -41,11 +41,11 @@ use tolenar::{
 fn main() {
     let pred = Array2::random([16, 4], Uniform::new(0.1, 1.).unwrap());
     let grad = Array2::random([16, 4], Uniform::new(0.1, 1.).unwrap());
-    println!("{}", pred);
+    println!("{}", 1e-7);
 
-    softmax(&pred, 2);
-    softmax_backward_post_activate(&pred, &grad, 0);
-    softmax_backward_pre_activate(&pred, &grad, 0);
+    // softmax(&pred, 2);
+    // softmax_backward_post_activate(&pred, &grad, 0);
+    // softmax_backward_pre_activate(&pred, &grad, 0);
     // let softmax = softamx(&pred.view(), 1);
     // println!("{}", softmax);
     // println!("{}", softmax.sum_axis(Axis(1)));

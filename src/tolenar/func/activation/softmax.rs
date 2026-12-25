@@ -66,10 +66,8 @@ where
 ///
 /// formula:
 /// ```md
-/// # Input
 /// s = softmax(x)
 ///
-/// # Process
 /// d_softmax(x_i)/d_x_j = s_i * (& - s_j),
 /// if i == j {& = 1} else if i != j {& = 0}
 ///

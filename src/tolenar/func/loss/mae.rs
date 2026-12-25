@@ -5,6 +5,15 @@ use std::ops::Sub;
 
 /// # MAE (Mean Absolute Error)
 /// type that implements LossFn. Runs the `mae` function when forward and `mae_backward` when backward
+/// formula
+/// ```md
+/// # Forward
+/// mae(label, pred) = 1/n sum(|label - pred|)
+///
+/// # Backward
+/// d_mae(pred, label)/d_pred = -sign(label - pred)/n
+/// d_L/d_pred = -sign(label - pred)/n * gradient
+/// ```
 pub struct MAE;
 impl<ReprL, ReprP, ReprG, F, D>
     LossFn<ArrayBase<ReprL, Dim<D>, F>, ArrayBase<ReprP, Dim<D>, F>, ArrayBase<ReprG, Dim<D>, F>>

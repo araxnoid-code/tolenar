@@ -5,6 +5,15 @@ use std::ops::{Mul, Sub};
 
 /// # MSE (Mean Squared Error)
 /// type that implements LossFn. Execute the `mse` function when forward and `mse_backward` when backward
+/// formula:
+/// ```md
+/// # Forward
+/// mse(pred, label) = 1/n * sum((label - pred)^2)
+///
+/// # Backward
+/// d_mse(pred, label)/d_pred = -2(label - pred)/n
+/// d_L/d_pred = -2(label - pred)/n * gradient
+/// ```
 pub struct MSE;
 impl<ReprL, ReprP, ReprG, F, D>
     LossFn<ArrayBase<ReprL, Dim<D>, F>, ArrayBase<ReprP, Dim<D>, F>, ArrayBase<ReprG, Dim<D>, F>>
