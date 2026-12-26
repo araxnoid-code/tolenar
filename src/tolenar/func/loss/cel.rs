@@ -1,49 +1,6 @@
-use crate::{LossFn, NDArrayGetShape, TolenarErr};
-use ndarray::{Array, ArrayBase, Dim, Dimension, IntoNdProducer, RawData, Zip};
+use crate::{NDArrayGetShape, TolenarErr};
+use ndarray::{Array, Dim, Dimension, IntoNdProducer, Zip};
 use num_traits::Float;
-
-pub struct CELoss {
-    batch_size: usize,
-}
-
-impl CELoss {
-    pub fn new(batch_size: usize) -> CELoss {
-        Self { batch_size }
-    }
-}
-
-impl<ReprL, ReprP, ReprG, F, D>
-    LossFn<ArrayBase<ReprL, Dim<D>, F>, ArrayBase<ReprP, Dim<D>, F>, ArrayBase<ReprG, Dim<D>, F>>
-    for CELoss
-where
-    F: Float,
-    Dim<D>: Dimension,
-    ReprL: RawData<Elem = F>,
-    ReprP: RawData<Elem = F>,
-    ReprG: RawData<Elem = F>,
-    for<'a> &'a ArrayBase<ReprL, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
-    for<'a> &'a ArrayBase<ReprP, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
-    for<'a> &'a ArrayBase<ReprG, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
-{
-    type BackwardOutput = Array<F, Dim<D>>;
-    type ForwardOutput = F;
-    fn forward(
-        &self,
-        label: &ArrayBase<ReprL, Dim<D>, F>,
-        pred: &ArrayBase<ReprP, Dim<D>, F>,
-    ) -> Result<Self::ForwardOutput, TolenarErr> {
-        cross_entropy_loss(label, pred, self.batch_size)
-    }
-
-    fn backward(
-        &self,
-        label: &ArrayBase<ReprL, Dim<D>, F>,
-        pred: &ArrayBase<ReprP, Dim<D>, F>,
-        gradient: &ArrayBase<ReprG, Dim<D>, F>,
-    ) -> Result<Self::BackwardOutput, TolenarErr> {
-        cross_entropy_loss_backward(label, pred, self.batch_size, gradient)
-    }
-}
 
 /// # cross_entropy_loss
 /// Accepts `label` in the form of a one-hot tensor and `prob` (prediction probability) in the form of probabilities.

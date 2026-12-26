@@ -1,64 +1,6 @@
-use crate::{LossFn, TolenarErr};
-use ndarray::{Array, ArrayBase, Dim, Dimension, IntoNdProducer, OwnedRepr, RawData, Zip};
+use crate::TolenarErr;
+use ndarray::{ArrayBase, Dim, Dimension, IntoNdProducer, OwnedRepr, RawData, Zip};
 use num_traits::Float;
-use std::ops::Sub;
-
-/// # MAE (Mean Absolute Error)
-/// type that implements LossFn. Runs the `mae` function when forward and `mae_backward` when backward
-/// formula
-/// ```md
-/// # Forward
-/// mae(label, pred) = 1/n sum(|label - pred|)
-///
-/// # Backward
-/// d_mae(pred, label)/d_pred = -sign(label - pred)/n
-/// d_L/d_pred = -sign(label - pred)/n * gradient
-/// ```
-pub struct MAE;
-impl<ReprL, ReprP, ReprG, F, D>
-    LossFn<ArrayBase<ReprL, Dim<D>, F>, ArrayBase<ReprP, Dim<D>, F>, ArrayBase<ReprG, Dim<D>, F>>
-    for MAE
-where
-    F: Float,
-    D:,
-    Dim<D>: Dimension,
-    ReprL: RawData<Elem = F>,
-    ReprP: RawData<Elem = F>,
-    ReprG: RawData<Elem = F>,
-    for<'a> &'a ArrayBase<ReprL, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
-    for<'a> &'a ArrayBase<ReprP, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
-    for<'a> &'a ArrayBase<ReprG, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
-    for<'a> &'a F: Sub<&'a F, Output = F>,
-{
-    type ForwardOutput = F;
-    type BackwardOutput = Array<F, Dim<D>>;
-
-    /// Execute `mae` function
-    /// ``` md
-    /// mae(label, pred) = 1/n sum(|label - pred|)
-    /// ```
-    fn forward(
-        &self,
-        label: &ArrayBase<ReprL, Dim<D>, F>,
-        pred: &ArrayBase<ReprP, Dim<D>, F>,
-    ) -> Result<Self::ForwardOutput, TolenarErr> {
-        mae(label, pred)
-    }
-
-    /// Execute the `mae_backward` function
-    /// ``` md
-    /// d_mae(pred, label)/d_pred = -sign(label - pred)/n
-    /// d_L/d_pred = -sign(label - pred)/n * gradient
-    /// ```
-    fn backward(
-        &self,
-        label: &ArrayBase<ReprL, Dim<D>, F>,
-        pred: &ArrayBase<ReprP, Dim<D>, F>,
-        gradient: &ArrayBase<ReprG, Dim<D>, F>,
-    ) -> Result<Self::BackwardOutput, TolenarErr> {
-        mae_backward(label, pred, gradient)
-    }
-}
 
 /// # MAE (Mean Absolute Error) function
 /// ``` md
