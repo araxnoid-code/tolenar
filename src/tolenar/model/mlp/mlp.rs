@@ -18,7 +18,7 @@ use crate::{
     MLPActivationFn, MLPForwardOutput, MLPLossFn, Optimizer, OptimizerInit, TolenarErr,
     cross_entropy_loss, cross_entropy_loss_backward, mae, mae_backward, mse, mse_backward, relu,
     relu_backward, sigmoid, sigmoid_backward_post_activate, softmax,
-    softmax_cross_entropy_loss_backward,
+    softmax_backward_post_activate, softmax_cross_entropy_loss_backward,
 };
 
 pub struct MLP<F, Optim, const N: usize> {
@@ -374,7 +374,7 @@ where
 
     fn activation_layer_forward(array: &mut Array2<F>, activation: &MLPActivationFn)
     where
-        F: Float,
+        F: Float + 'static,
     {
         match activation {
             MLPActivationFn::Identity => (),
@@ -383,6 +383,9 @@ where
             }
             MLPActivationFn::Sigmoid => {
                 *array = sigmoid(array);
+            }
+            MLPActivationFn::Softmax(axis) => {
+                *array = softmax(array, *axis);
             }
         }
     }
@@ -401,6 +404,9 @@ where
             }
             MLPActivationFn::Sigmoid => {
                 *gradient = sigmoid_backward_post_activate(array, gradient);
+            }
+            MLPActivationFn::Softmax(axis) => {
+                *gradient = softmax_backward_post_activate(array, gradient, *axis);
             }
         }
     }

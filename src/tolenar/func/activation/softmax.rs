@@ -49,7 +49,6 @@ where
     Dim<D>: Dimension + RemoveAxis,
     &'a I: Mul<&'a G, Output = Array<F, Dim<D>>> + IntoNdProducer<Item = &'a F, Dim = Dim<D>>,
     &'a G: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
-    for<'b> &'b F: Sub<&'b F, Output = F> + Mul<F, Output = F>,
 {
     let sum = (input * gradient)
         .sum_axis(Axis(axis))
@@ -58,7 +57,7 @@ where
     Zip::from(input)
         .and(gradient)
         .and_broadcast(&sum)
-        .map_collect(|i, g, s| i * (g - s))
+        .map_collect(|i, g, s| *i * (*g - *s))
 }
 
 /// # softmax_backward_post_activate

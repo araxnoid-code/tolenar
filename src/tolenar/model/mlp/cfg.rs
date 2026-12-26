@@ -2,6 +2,7 @@ pub enum MLPActivationFn {
     Identity,
     Relu,
     Sigmoid,
+    Softmax(usize),
 }
 
 pub enum MLPLossFn<A> {

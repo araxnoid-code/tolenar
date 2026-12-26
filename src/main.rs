@@ -3,8 +3,8 @@ use std::fmt::Debug;
 use ndarray::{Array, Array1, Array2, Array3, ArrayView3, Axis};
 use ndarray_rand::{RandomExt, rand_distr::Uniform};
 use tolenar::{
-    MAE, MLP, MLPActivationFn, MLPLossFn, NDArrayGetShape, OptimizerInit, SgdInit,
-    cross_entropy_loss, mae, mae_backward, relu, sigmoid_backward_post_activate, softmax,
+    MLP, MLPActivationFn, MLPLossFn, NDArrayGetShape, OptimizerInit, SgdInit, cross_entropy_loss,
+    mae, mae_backward, relu, sigmoid_backward_post_activate, softmax,
     softmax_backward_post_activate, softmax_backward_pre_activate,
 };
 
