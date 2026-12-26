@@ -5,11 +5,11 @@ use crate::TolenarErr;
 pub trait LossFn<L, P, G> {
     type ForwardOutput;
     type BackwardOutput;
-    fn forward<'a>(&self, label: &'a L, pred: &'a P) -> Result<Self::ForwardOutput, TolenarErr>;
-    fn backward<'a>(
+    fn forward(&self, label: &L, pred: &P) -> Result<Self::ForwardOutput, TolenarErr>;
+    fn backward(
         &self,
-        label: &'a L,
-        pred: &'a P,
-        gradient: &'a G,
+        label: &L,
+        pred: &P,
+        gradient: &G,
     ) -> Result<Self::BackwardOutput, TolenarErr>;
 }

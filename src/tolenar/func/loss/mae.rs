@@ -37,10 +37,10 @@ where
     /// ``` md
     /// mae(label, pred) = 1/n sum(|label - pred|)
     /// ```
-    fn forward<'a>(
+    fn forward(
         &self,
-        label: &'a ArrayBase<ReprL, Dim<D>, F>,
-        pred: &'a ArrayBase<ReprP, Dim<D>, F>,
+        label: &ArrayBase<ReprL, Dim<D>, F>,
+        pred: &ArrayBase<ReprP, Dim<D>, F>,
     ) -> Result<Self::ForwardOutput, TolenarErr> {
         mae(label, pred)
     }
@@ -50,11 +50,11 @@ where
     /// d_mae(pred, label)/d_pred = -sign(label - pred)/n
     /// d_L/d_pred = -sign(label - pred)/n * gradient
     /// ```
-    fn backward<'a>(
+    fn backward(
         &self,
-        label: &'a ArrayBase<ReprL, Dim<D>, F>,
-        pred: &'a ArrayBase<ReprP, Dim<D>, F>,
-        gradient: &'a ArrayBase<ReprG, Dim<D>, F>,
+        label: &ArrayBase<ReprL, Dim<D>, F>,
+        pred: &ArrayBase<ReprP, Dim<D>, F>,
+        gradient: &ArrayBase<ReprG, Dim<D>, F>,
     ) -> Result<Self::BackwardOutput, TolenarErr> {
         mae_backward(label, pred, gradient)
     }
@@ -75,11 +75,10 @@ where
     ReprP: RawData<Elem = F>,
     &'a ArrayBase<ReprL, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
     &'a ArrayBase<ReprP, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
-    &'a F: Sub<&'a F, Output = F>,
 {
     Ok(Zip::from(label)
         .and(pred)
-        .map_collect(|label, pred| (label - pred).abs())
+        .map_collect(|label, pred| (*label - *pred).abs())
         .sum()
         / F::from(pred.len()).ok_or(TolenarErr::Loss(String::from(
             "mae. failed to cast usize to F",
@@ -105,7 +104,6 @@ where
     &'a ArrayBase<ReprL, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
     &'a ArrayBase<ReprP, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
     &'a ArrayBase<ReprG, Dim<D>, F>: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
-    &'a F: Sub<&'a F, Output = F>,
 {
     let n_recip = F::from(pred.len())
         .ok_or(TolenarErr::Loss(String::from(
@@ -117,7 +115,7 @@ where
         .and(pred)
         .and(gradient)
         .map_collect(|label, pred, grad| {
-            let sub = label - pred;
+            let sub = *label - *pred;
             if sub.is_zero() {
                 sub
             } else {

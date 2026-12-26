@@ -1,9 +1,12 @@
 use std::{
     array,
+    fmt::Display,
     ops::{AddAssign, Deref, DerefMut, Mul, Sub},
 };
 
-use ndarray::{Array2, ArrayBase, ArrayView2, Axis, Data, Dim, Dimension, RawData, linalg::Dot};
+use ndarray::{
+    Array, Array2, ArrayBase, ArrayView2, Axis, Data, Dim, Dimension, RawData, linalg::Dot,
+};
 use ndarray_rand::{
     RandomExt,
     rand::{SeedableRng, rngs::SmallRng},
@@ -12,18 +15,20 @@ use ndarray_rand::{
 use num_traits::Float;
 
 use crate::{
-    LossFn, MLPActivationFn, MLPForwardOutput, Optimizer, OptimizerInit, TolenarErr, relu,
-    relu_backward, sigmoid, sigmoid_backward_post_activate,
+    MLPActivationFn, MLPForwardOutput, MLPLossFn, Optimizer, OptimizerInit, TolenarErr,
+    cross_entropy_loss, cross_entropy_loss_backward, mae, mae_backward, mse, mse_backward, relu,
+    relu_backward, sigmoid, sigmoid_backward_post_activate, softmax,
+    softmax_cross_entropy_loss_backward,
 };
 
-pub struct MLP<Optim, Loss, const N: usize> {
+pub struct MLP<F, Optim, const N: usize> {
     // INPUT
     pub input_size: (usize, usize, MLPActivationFn),
     pub hidden_size: [(usize, usize, MLPActivationFn); N],
     pub output_size: (usize, usize, MLPActivationFn),
 
     // CONF
-    pub loss_fn: Loss,
+    pub loss_fn: MLPLossFn<Array2<F>>,
 
     // WEIGHT
     pub input_weight: Optim,
@@ -34,15 +39,18 @@ pub struct MLP<Optim, Loss, const N: usize> {
     pub output_bias: Optim,
 }
 
-impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
-    pub fn new<F, OptimInit>(
+impl<F, Optim, const N: usize> MLP<F, Optim, N>
+where
+    F: Display,
+{
+    pub fn new<OptimInit>(
         input_size: (usize, usize, MLPActivationFn),
         hidden_size: [(usize, usize, MLPActivationFn); N],
         output_size: (usize, usize, MLPActivationFn),
-        loss_fn: Loss,
+        loss_fn: MLPLossFn<Array2<F>>,
         optimizer_init: OptimInit,
         seed: u64,
-    ) -> Result<MLP<Optim, Loss, N>, TolenarErr>
+    ) -> Result<MLP<F, Optim, N>, TolenarErr>
     where
         OptimInit: OptimizerInit<Array2<F>, F, Optim = Optim>,
         F: Float,
@@ -118,7 +126,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         })
     }
 
-    pub fn predict<F, Repr>(&self, input: &ArrayBase<Repr, Dim<[usize; 2]>, F>) -> Array2<F>
+    pub fn predict<Repr>(&self, input: &ArrayBase<Repr, Dim<[usize; 2]>, F>) -> Array2<F>
     where
         Optim: Deref<Target = Array2<F>>,
         Dim<[usize; 2]>: Dimension,
@@ -127,7 +135,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         ArrayBase<Repr, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
     {
         let mut input_layer = input.dot(&self.input_weight) + self.input_bias.deref();
-        Self::activation_layer(&mut input_layer, &self.input_size.2);
+        Self::activation_layer_forward(&mut input_layer, &self.input_size.2);
 
         for ((weight, bias), (_, _, activate_fn)) in self
             .hidden_weights
@@ -136,16 +144,16 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             .zip(self.hidden_size.iter())
         {
             input_layer = input_layer.dot(weight.deref()) + bias.deref();
-            Self::activation_layer(&mut input_layer, activate_fn);
+            Self::activation_layer_forward(&mut input_layer, activate_fn);
         }
 
         let mut output_layer =
             input_layer.dot(self.output_weight.deref()) + self.output_bias.deref();
-        Self::activation_layer(&mut output_layer, &self.output_size.2);
+        Self::activation_layer_forward(&mut output_layer, &self.output_size.2);
         output_layer
     }
 
-    pub fn backward<'b, F, ReprI, ReprL, ReprG>(
+    pub fn backward<'b, ReprI, ReprL, ReprG>(
         &mut self,
         mlp_forward: &'b MLPForwardOutput<F>,
         input: &'b ArrayBase<ReprI, Dim<[usize; 2]>, F>,
@@ -153,12 +161,6 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         gradient: &'b ArrayBase<ReprG, Dim<[usize; 2]>, F>,
     ) -> Result<(), TolenarErr>
     where
-        Loss: LossFn<
-                ArrayBase<ReprL, Dim<[usize; 2]>, F>,
-                Array2<F>,
-                ArrayBase<ReprG, Dim<[usize; 2]>, F>,
-                BackwardOutput = Array2<F>,
-            >,
         for<'a> Optim: Deref<Target = Array2<F>>
             + DerefMut<Target = Array2<F>>
             + Optimizer<Array2<F>>
@@ -181,7 +183,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             loss: _loss,
         } = mlp_forward;
 
-        let mut loss_gradient = self.loss_fn.backward(label, output_layer, gradient)?;
+        let mut loss_gradient = self.loss_layer_backward(label, output_layer, gradient)?;
         Self::activation_layer_backward(output_layer, &mut loss_gradient, &self.output_size.2);
 
         // OUTPUT
@@ -262,13 +264,12 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         Ok(())
     }
 
-    pub fn forward<F, ReprI, ReprL>(
-        &self,
+    pub fn forward<ReprI, ReprL>(
+        &mut self,
         input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
         label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
     ) -> Result<MLPForwardOutput<F>, TolenarErr>
     where
-        Loss: LossFn<ArrayBase<ReprL, Dim<[usize; 2]>, F>, Array2<F>, Array2<F>, ForwardOutput = F>,
         Optim: Deref<Target = Array2<F>>,
         for<'a> &'a F: Sub<&'a F, Output = F>,
         Dim<[usize; 2]>: Dimension,
@@ -278,7 +279,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         ArrayBase<ReprI, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
     {
         let mut input_layer = input.dot(&self.input_weight) + self.input_bias.deref();
-        Self::activation_layer(&mut input_layer, &self.input_size.2);
+        Self::activation_layer_forward(&mut input_layer, &self.input_size.2);
 
         let mut hidden_layer = Vec::<Array2<F>>::with_capacity(self.hidden_size.len());
         self.hidden_weights
@@ -294,7 +295,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
 
                 let mut out = hidden.dot(weight.deref()) + bias.deref();
 
-                Self::activation_layer(&mut out, &self.hidden_size[i].2);
+                Self::activation_layer_forward(&mut out, &self.hidden_size[i].2);
 
                 hidden_layer.push(out);
                 Ok::<(), TolenarErr>(())
@@ -308,9 +309,9 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
             .dot(self.output_weight.deref())
             + self.output_bias.deref();
 
-        Self::activation_layer(&mut output_layer, &self.output_size.2);
+        Self::activation_layer_forward(&mut output_layer, &self.output_size.2);
 
-        let loss = self.loss_fn.forward(label, &output_layer)?;
+        let loss = self.loss_layer_forward(label, &output_layer)?;
 
         Ok(MLPForwardOutput {
             input_layer,
@@ -320,7 +321,58 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         })
     }
 
-    fn activation_layer<F>(array: &mut Array2<F>, activation: &MLPActivationFn)
+    fn loss_layer_forward<ReprL, ReprP>(
+        &mut self,
+        label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
+        pred: &ArrayBase<ReprP, Dim<[usize; 2]>, F>,
+    ) -> Result<F, TolenarErr>
+    where
+        ReprL: RawData<Elem = F> + Data,
+        ReprP: RawData<Elem = F> + Data,
+        F: Float + 'static,
+    {
+        match &mut self.loss_fn {
+            MLPLossFn::MAE => mae(label, pred),
+            MLPLossFn::MSE => mse(label, pred),
+            MLPLossFn::CEL(batch_size) => cross_entropy_loss(label, pred, *batch_size),
+            MLPLossFn::SCEL(batch_size, axis, prop) => {
+                let softmax = softmax(pred, *axis);
+                // println!("{}", softmax);
+                let cel = cross_entropy_loss(label, &softmax, *batch_size);
+                prop.replace(softmax);
+                cel
+            }
+        }
+    }
+
+    fn loss_layer_backward<ReprL, ReprP, ReprG>(
+        &mut self,
+        label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
+        pred: &ArrayBase<ReprP, Dim<[usize; 2]>, F>,
+        gradient: &ArrayBase<ReprG, Dim<[usize; 2]>, F>,
+    ) -> Result<Array<F, Dim<[usize; 2]>>, TolenarErr>
+    where
+        ReprL: RawData<Elem = F> + Data,
+        ReprP: RawData<Elem = F> + Data,
+        ReprG: RawData<Elem = F> + Data,
+        F: Float,
+    {
+        match &mut self.loss_fn {
+            MLPLossFn::MAE => mae_backward(label, pred, gradient),
+            MLPLossFn::MSE => mse_backward(label, pred, gradient),
+            MLPLossFn::CEL(batch_size) => {
+                cross_entropy_loss_backward(label, pred, *batch_size, gradient)
+            }
+            MLPLossFn::SCEL(batch_size, _, softmax) => {
+                let softmax = softmax.take().ok_or(TolenarErr::Model(String::from(
+                    "MLP::loss_layer_backward. softmax is None while backward phase",
+                )))?;
+                softmax_cross_entropy_loss_backward(label, &softmax, *batch_size, gradient)
+            }
+        }
+    }
+
+    fn activation_layer_forward(array: &mut Array2<F>, activation: &MLPActivationFn)
     where
         F: Float,
     {
@@ -335,7 +387,7 @@ impl<Optim, Loss, const N: usize> MLP<Optim, Loss, N> {
         }
     }
 
-    fn activation_layer_backward<F>(
+    fn activation_layer_backward(
         array: &Array2<F>,
         gradient: &mut Array2<F>,
         activation: &MLPActivationFn,
