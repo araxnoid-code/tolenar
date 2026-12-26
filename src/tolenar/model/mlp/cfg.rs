@@ -1,3 +1,83 @@
+use crate::TolenarErr;
+use num_traits::Float;
+
+/// # MLPAWeightInit
+/// Enum that specifies the weight initialization method in MLP
+pub enum MLPWeightInit {
+    /// # HeIn
+    /// He Initializes based on in_features
+    /// ```md
+    /// std_dev = sqrt(2/in_features)
+    /// ```
+    HeIn,
+
+    /// # HeOut
+    /// He Initializes based on out_features
+    /// ```md
+    /// std_dev = sqrt(2/out_features)
+    /// ```
+    HeOut,
+
+    /// # Glorot
+    /// Glorot Initializes
+    /// ```md
+    /// std_dev = sqrt(2/ (in_features + out_features))
+    /// ```
+    Glorot,
+}
+
+impl MLPWeightInit {
+    /// The method used to calculate the standard deviation based on in_features, out_features and weight initialization methods.
+    pub fn std_dev<F>(&self, in_f: usize, out_f: usize) -> Result<F, TolenarErr>
+    where
+        F: Float,
+    {
+        if in_f == 0 {
+            return Err(TolenarErr::Model(String::from(
+                "MLPAWeightInit::std_dev. in_feature must be > 0",
+            )));
+        }
+
+        if out_f == 0 {
+            return Err(TolenarErr::Model(String::from(
+                "MLPAWeightInit::std_dev. out_feature must be > 0",
+            )));
+        }
+
+        let two = F::from(2).ok_or(TolenarErr::Model(String::from(
+            "MLPAWeightInit::std_dev. failed to cast 2 to F",
+        )))?;
+
+        match self {
+            Self::HeIn => {
+                let in_size = F::from(in_f).ok_or(TolenarErr::Model(String::from(
+                    "MLPAWeightInit::std_dev. failed to cast usize to F",
+                )))?;
+
+                Ok((two / in_size).sqrt())
+            }
+            Self::HeOut => {
+                let out_size = F::from(out_f).ok_or(TolenarErr::Model(String::from(
+                    "MLPAWeightInit::std_dev. failed to cast usize to F",
+                )))?;
+
+                Ok((two / out_size).sqrt())
+            }
+            Self::Glorot => {
+                let in_size = F::from(in_f).ok_or(TolenarErr::Model(String::from(
+                    "MLPAWeightInit::std_dev. failed to cast usize to F",
+                )))?;
+
+                let out_size = F::from(out_f).ok_or(TolenarErr::Model(String::from(
+                    "MLPAWeightInit::std_dev. failed to cast usize to F",
+                )))?;
+
+                Ok((two / (in_size + out_size)).sqrt())
+            }
+        }
+    }
+}
+
 /// # MLPActivationFn
 /// functions to determine the activation function used for each layer (input, hidden and output) in MLP.
 pub enum MLPActivationFn {

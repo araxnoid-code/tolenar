@@ -3,8 +3,8 @@ use std::fmt::Debug;
 use ndarray::{Array, Array1, Array2, Array3, ArrayView3, Axis};
 use ndarray_rand::{RandomExt, rand_distr::Uniform};
 use tolenar::{
-    MLP, MLPActivationFn, MLPLossFn, NDArrayGetShape, OptimizerInit, SgdInit, cross_entropy_loss,
-    mae, mae_backward, relu, sigmoid_backward_post_activate, softmax,
+    MLP, MLPActivationFn, MLPLossFn, MLPWeightInit, NDArrayGetShape, OptimizerInit, SgdInit,
+    cross_entropy_loss, mae, mae_backward, relu, sigmoid_backward_post_activate, softmax,
     softmax_backward_post_activate, softmax_backward_pre_activate,
 };
 
@@ -57,13 +57,13 @@ fn main() {
     let label = Array2::from_shape_vec([32, 2], label).unwrap();
 
     let mut mlp = MLP::new(
-        (1, 4, MLPActivationFn::Relu),
+        (1, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
         [
-            (4, 8, MLPActivationFn::Relu),
-            (8, 8, MLPActivationFn::Relu),
-            (8, 4, MLPActivationFn::Relu),
+            (4, 8, MLPWeightInit::HeIn, MLPActivationFn::Relu),
+            (8, 8, MLPWeightInit::HeIn, MLPActivationFn::Relu),
+            (8, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
         ],
-        (4, 2, MLPActivationFn::Identity),
+        (4, 2, MLPWeightInit::HeIn, MLPActivationFn::Identity),
         MLPLossFn::softmax_cross_entropy_loss(32, 1),
         SgdInit::new(0.01),
         42,

@@ -15,17 +15,17 @@ use ndarray_rand::{
 use num_traits::Float;
 
 use crate::{
-    MLPActivationFn, MLPForwardOutput, MLPLossFn, Optimizer, OptimizerInit, TolenarErr,
-    cross_entropy_loss, cross_entropy_loss_backward, mae, mae_backward, mse, mse_backward, relu,
-    relu_backward, sigmoid, sigmoid_backward_post_activate, softmax,
+    MLPActivationFn, MLPForwardOutput, MLPLossFn, MLPWeightInit, Optimizer, OptimizerInit,
+    TolenarErr, cross_entropy_loss, cross_entropy_loss_backward, mae, mae_backward, mse,
+    mse_backward, relu, relu_backward, sigmoid, sigmoid_backward_post_activate, softmax,
     softmax_backward_post_activate, softmax_cross_entropy_loss_backward,
 };
 
 pub struct MLP<F, Optim, const N: usize> {
     // INPUT
-    pub input_size: (usize, usize, MLPActivationFn),
-    pub hidden_size: [(usize, usize, MLPActivationFn); N],
-    pub output_size: (usize, usize, MLPActivationFn),
+    pub input_size: (usize, usize, MLPWeightInit, MLPActivationFn),
+    pub hidden_size: [(usize, usize, MLPWeightInit, MLPActivationFn); N],
+    pub output_size: (usize, usize, MLPWeightInit, MLPActivationFn),
 
     // CONF
     pub loss_fn: MLPLossFn<Array2<F>>,
@@ -44,9 +44,9 @@ where
     F: Display,
 {
     pub fn new<OptimInit>(
-        input_size: (usize, usize, MLPActivationFn),
-        hidden_size: [(usize, usize, MLPActivationFn); N],
-        output_size: (usize, usize, MLPActivationFn),
+        input_size: (usize, usize, MLPWeightInit, MLPActivationFn),
+        hidden_size: [(usize, usize, MLPWeightInit, MLPActivationFn); N],
+        output_size: (usize, usize, MLPWeightInit, MLPActivationFn),
         loss_fn: MLPLossFn<Array2<F>>,
         optimizer_init: OptimInit,
         seed: u64,
@@ -57,11 +57,7 @@ where
         StandardNormal: Distribution<F>,
     {
         let mut rng = SmallRng::seed_from_u64(seed);
-        let std_dev = ((F::one() + F::one())
-            / F::from(input_size.0).ok_or(TolenarErr::Model(String::from(
-                "MLP::new. failed to cast usize to F",
-            )))?)
-        .sqrt();
+        let std_dev = input_size.2.std_dev::<F>(input_size.0, input_size.1)?;
 
         let input_weight = optimizer_init.new_optim(Array2::random_using(
             (input_size.0, input_size.1),
@@ -76,11 +72,7 @@ where
 
         let input_bias = optimizer_init.new_optim(Array2::<F>::zeros([1, input_size.1]));
 
-        let std_dev = ((F::one() + F::one())
-            / F::from(output_size.0).ok_or(TolenarErr::Model(String::from(
-                "MLP::new. failed to cast usize to F",
-            )))?)
-        .sqrt();
+        let std_dev = output_size.2.std_dev::<F>(output_size.0, output_size.1)?;
         let output_weight = optimizer_init.new_optim(Array2::random_using(
             (output_size.0, output_size.1),
             Normal::new(F::zero(), std_dev).map_err(|err| {
@@ -95,9 +87,11 @@ where
 
         let hidden_weights: [Optim; N] = array::from_fn(|i| {
             let size = &hidden_size[i];
-            let std_dev = ((F::one() + F::one())
-                / F::from(size.0).expect("MLP::new. failed to cast usize to F"))
-            .sqrt();
+            let std_dev = size
+                .2
+                .std_dev::<F>(size.0, size.1)
+                .expect("MLP::new. MLPAWeightInit::std_dev error");
+
             optimizer_init.new_optim(Array2::random_using(
                 (size.0, size.1),
                 Normal::new(F::zero(), std_dev)
@@ -135,9 +129,9 @@ where
         ArrayBase<Repr, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
     {
         let mut input_layer = input.dot(&self.input_weight) + self.input_bias.deref();
-        Self::activation_layer_forward(&mut input_layer, &self.input_size.2);
+        Self::activation_layer_forward(&mut input_layer, &self.input_size.3);
 
-        for ((weight, bias), (_, _, activate_fn)) in self
+        for ((weight, bias), (_, _, _, activate_fn)) in self
             .hidden_weights
             .iter()
             .zip(self.hidden_bias.iter())
@@ -149,7 +143,7 @@ where
 
         let mut output_layer =
             input_layer.dot(self.output_weight.deref()) + self.output_bias.deref();
-        Self::activation_layer_forward(&mut output_layer, &self.output_size.2);
+        Self::activation_layer_forward(&mut output_layer, &self.output_size.3);
         output_layer
     }
 
@@ -184,7 +178,7 @@ where
         } = mlp_forward;
 
         let mut loss_gradient = self.loss_layer_backward(label, output_layer, gradient)?;
-        Self::activation_layer_backward(output_layer, &mut loss_gradient, &self.output_size.2);
+        Self::activation_layer_backward(output_layer, &mut loss_gradient, &self.output_size.3);
 
         // OUTPUT
         if self.output_bias.shape() == loss_gradient.shape() {
@@ -217,7 +211,7 @@ where
             Self::activation_layer_backward(
                 &hidden_layer[i],
                 &mut hidden_gradient,
-                &self.hidden_size[i].2,
+                &self.hidden_size[i].3,
             );
 
             // WEIGHT AND BIAS
@@ -247,7 +241,7 @@ where
         }
 
         // INPUT
-        Self::activation_layer_backward(input_layer, &mut hidden_gradient, &self.input_size.2);
+        Self::activation_layer_backward(input_layer, &mut hidden_gradient, &self.input_size.3);
 
         if self.input_bias.shape() == hidden_gradient.shape() {
             self.input_bias.optim(&hidden_gradient);
@@ -279,7 +273,7 @@ where
         ArrayBase<ReprI, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
     {
         let mut input_layer = input.dot(&self.input_weight) + self.input_bias.deref();
-        Self::activation_layer_forward(&mut input_layer, &self.input_size.2);
+        Self::activation_layer_forward(&mut input_layer, &self.input_size.3);
 
         let mut hidden_layer = Vec::<Array2<F>>::with_capacity(self.hidden_size.len());
         self.hidden_weights
@@ -295,7 +289,7 @@ where
 
                 let mut out = hidden.dot(weight.deref()) + bias.deref();
 
-                Self::activation_layer_forward(&mut out, &self.hidden_size[i].2);
+                Self::activation_layer_forward(&mut out, &self.hidden_size[i].3);
 
                 hidden_layer.push(out);
                 Ok::<(), TolenarErr>(())
@@ -309,7 +303,7 @@ where
             .dot(self.output_weight.deref())
             + self.output_bias.deref();
 
-        Self::activation_layer_forward(&mut output_layer, &self.output_size.2);
+        Self::activation_layer_forward(&mut output_layer, &self.output_size.3);
 
         let loss = self.loss_layer_forward(label, &output_layer)?;
 
