@@ -50,7 +50,7 @@ where
 /// cel(label, prob) = sum(-label * ln(prob + eps)) / batch_size
 ///
 /// d_cel(label, prob)/d_prob = -label / ((prob + eps) * batch_size)
-/// d_L(label, prob)/d_prob = -(label * gradient) / ((prob + eps) * batch_size)
+/// d_L/d_prob = -(label * gradient) / ((prob + eps) * batch_size)
 /// ```
 pub fn cross_entropy_loss_backward<'a, L, P, G, D, F>(
     label: &'a L,
@@ -97,7 +97,7 @@ where
 /// cel(label, prob) = sum(-label * ln(prob + eps)) / batch_size
 ///
 /// d_cel(label, prob)/d_logit = (prob - label) / batch_size
-/// d_L(label, prob)/d_logit = ((prob - label) / batch_size) * gradient
+/// d_L/d_logit = ((prob - label) / batch_size) * gradient
 /// ```
 ///
 /// Note: Epsilon is not included in the derivative formula because it will interfere with the derivative expression of the cross entropy loss + softmax formula which is `softmax - label`.
