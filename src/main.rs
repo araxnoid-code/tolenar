@@ -3,8 +3,8 @@ use std::{fmt::Debug, ops::Deref};
 use ndarray::{Array, Array1, Array2, Array3, ArrayRef, ArrayView3, Axis, Dim};
 use ndarray_rand::{RandomExt, rand_distr::Uniform};
 use tolenar::{
-    CELoss, LossFnForward, MAELoss, MLP, MLPActivationFn, MLPLossFn, MLPWeightInit,
-    NDArrayGetShape, OptimizerInit, SCELoss, SgdInit, cross_entropy_loss, mae, mae_backward, relu,
+    CELoss, LossFnForward, MAELoss, MLP, MLPActivationFn, MLPWeightInit, NDArrayGetShape,
+    OptimizerInit, SCELoss, SgdInit, cross_entropy_loss, mae, mae_backward, relu,
     sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
     softmax_backward_pre_activate,
 };
@@ -59,7 +59,7 @@ fn main() {
 
     let a: &ArrayRef<f32, Dim<[usize; 2]>> = input.deref();
 
-    // let mut mae = CELoss { batch_size: 2 };
+    let mut mae = CELoss::new(32);
     // mae.forward(&input, &label);
 
     let mut mlp = MLP::new(

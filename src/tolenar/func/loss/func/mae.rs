@@ -29,7 +29,7 @@ where
 
 /// # MAE (Mean Absolute Error) Backward function
 /// ``` md
-/// d_mae(pred, label)/d_pred = -sign(label - pred)/n
+/// d_mae(label, pred)/d_pred = -sign(label - pred)/n
 /// d_L/d_pred = -sign(label - pred)/n * gradient
 /// ```
 pub fn mae_backward<'a, ReprL, ReprP, ReprG, F, D>(

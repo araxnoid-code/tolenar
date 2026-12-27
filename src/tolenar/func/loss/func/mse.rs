@@ -29,7 +29,7 @@ where
 
 /// # MSE (Mean Squared Error)
 /// '''md
-/// d_mse(pred, label)/d_pred = -2(label - pred)/n
+/// d_mse(label, pred)/d_pred = -2(label - pred)/n
 /// d_L/d_pred = -2(label - pred)/n * gradient
 /// '''
 pub fn mse_backward<'a, ReprL, ReprP, ReprG, F, D>(

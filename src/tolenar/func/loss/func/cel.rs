@@ -46,8 +46,6 @@ where
 /// formula:
 /// ```md
 /// eps = 1e-7
-/// cel(label, prob) = sum(-label * ln(prob + eps)) / batch_size
-///
 /// d_cel(label, prob)/d_prob = -label / ((prob + eps) * batch_size)
 /// d_L/d_prob = -(label * gradient) / ((prob + eps) * batch_size)
 /// ```
@@ -91,9 +89,6 @@ where
 ///
 /// formula:
 /// ```md
-/// eps = 1e-7
-/// cel(label, prob) = sum(-label * ln(prob + eps)) / batch_size
-///
 /// d_cel(label, prob)/d_logit = (prob - label) / batch_size
 /// d_L/d_logit = ((prob - label) / batch_size) * gradient
 /// ```

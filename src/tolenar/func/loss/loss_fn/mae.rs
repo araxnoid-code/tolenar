@@ -1,9 +1,28 @@
+use crate::{LossFnBackward, LossFnForward, LossFnState, TolenarErr, mae, mae_backward};
 use ndarray::{Array, ArrayBase, Dim, Dimension, IntoNdProducer, RawData};
 use num_traits::Float;
 
-use crate::{LossFnBackward, LossFnForward, LossFnState, TolenarErr, mae, mae_backward};
-
+/// # MAE (Mean Absolute Error) Loss
+/// struct that implements `LossFnForward`, using the `mae` function in the forward method.
+/// ```md
+/// mae(label, pred) = 1/n * sum(|label - pred|)
+/// ```
+///
+/// struct that implements `LossFnBackward`, using the `mae_backward` function in the backward method.
+/// ``` md
+/// d_mae(pred, label)/d_pred = -sign(label - pred)/n
+/// d_L/d_pred = -sign(label - pred)/n * gradient
+/// ```
+///
+/// struct that implements `LossFnState`, MAELoss does not have a state so it is only a marker.
 pub struct MAELoss;
+
+impl MAELoss {
+    /// Initializes itself
+    pub fn new() -> Self {
+        Self
+    }
+}
 
 impl<ReprL, ReprP, D, F> LossFnForward<ArrayBase<ReprL, Dim<D>, F>, ArrayBase<ReprP, Dim<D>, F>>
     for MAELoss
@@ -17,6 +36,10 @@ where
 {
     type Output = F;
 
+    /// using the `mae` function
+    /// ```md
+    /// mae(label, pred) = 1/n * sum(|label - pred|)
+    /// ```
     fn forward(
         &mut self,
         label: &ArrayBase<ReprL, Dim<D>, F>,
@@ -44,6 +67,11 @@ where
 {
     type Output = Array<F, Dim<D>>;
 
+    /// using the `mae_backward` function
+    /// ``` md
+    /// d_mae(pred, label)/d_pred = -sign(label - pred)/n
+    /// d_L/d_pred = -sign(label - pred)/n * gradient
+    /// ```
     fn backward(
         &self,
         label: &ArrayBase<ReprL, Dim<D>, F>,
@@ -54,4 +82,5 @@ where
     }
 }
 
+/// Just as a marker.
 impl<S> LossFnState<S> for MAELoss {}

@@ -1,9 +1,9 @@
 use std::{
     array,
-    ops::{AddAssign, Deref, DerefMut, Mul, Sub},
+    ops::{Deref, DerefMut},
 };
 
-use ndarray::{Array2, ArrayBase, ArrayView2, Axis, Data, Dim, Dimension, RawData, linalg::Dot};
+use ndarray::{Array2, ArrayBase, Axis, Data, Dim, Dimension, RawData, linalg::Dot};
 use ndarray_rand::{
     RandomExt,
     rand::{SeedableRng, rngs::SmallRng},
