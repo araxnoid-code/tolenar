@@ -3,7 +3,7 @@ use std::{fmt::Debug, ops::Deref};
 use ndarray::{Array, Array1, Array2, Array3, ArrayRef, ArrayView3, Axis, Dim};
 use ndarray_rand::{RandomExt, rand_distr::Uniform};
 use tolenar::{
-    CELoss, LossFnForward, MAELoss, MLP, MLPActivationFn, MLPWeightInit, NDArrayGetShape,
+    CELoss, LossFnForward, MAELoss, MLP, MLPActivationFn, MLPWeightInit, MSELoss, NDArrayGetShape,
     OptimizerInit, SCELoss, SgdInit, cross_entropy_loss, mae, mae_backward, relu,
     sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
     softmax_backward_pre_activate,
@@ -57,11 +57,6 @@ fn main() {
     .unwrap();
     let label = Array2::from_shape_vec([32, 2], label).unwrap();
 
-    let a: &ArrayRef<f32, Dim<[usize; 2]>> = input.deref();
-
-    let mut mae = CELoss::new(32);
-    // mae.forward(&input, &label);
-
     let mut mlp = MLP::new(
         (1, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
         [
@@ -70,7 +65,7 @@ fn main() {
             (8, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
         ],
         (4, 2, MLPWeightInit::HeIn, MLPActivationFn::Identity),
-        SCELoss::new(1, 32),
+        MSELoss::new(),
         SgdInit::new(0.01),
         42,
     )
