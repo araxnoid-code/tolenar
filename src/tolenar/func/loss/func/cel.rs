@@ -18,7 +18,6 @@ pub fn cross_entropy_loss<'a, L, P, D, F>(
 ) -> Result<F, TolenarErr>
 where
     F: 'a + Float,
-    // for<'f> &'f F: Add<F, Output = F>,
     Dim<D>: Dimension,
     &'a L: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
     &'a P: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
@@ -59,12 +58,11 @@ pub fn cross_entropy_loss_backward<'a, L, P, G, D, F>(
     gradient: &'a G,
 ) -> Result<Array<F, Dim<D>>, TolenarErr>
 where
-    F: 'a,
+    F: Float + 'a,
     Dim<D>: Dimension,
     &'a L: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
     &'a P: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
     &'a G: IntoNdProducer<Dim = Dim<D>, Item = &'a F>,
-    F: Float,
     L: NDArrayGetShape,
     P: NDArrayGetShape,
 {

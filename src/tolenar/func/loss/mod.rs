@@ -1,8 +1,5 @@
-mod mae;
-pub use mae::*;
+mod func;
+pub use func::*;
 
-mod mse;
-pub use mse::*;
-
-mod cel;
-pub use cel::*;
+mod loss_fn;
+pub use loss_fn::*;

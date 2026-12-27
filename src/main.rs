@@ -1,11 +1,12 @@
-use std::fmt::Debug;
+use std::{fmt::Debug, ops::Deref};
 
-use ndarray::{Array, Array1, Array2, Array3, ArrayView3, Axis};
+use ndarray::{Array, Array1, Array2, Array3, ArrayRef, ArrayView3, Axis, Dim};
 use ndarray_rand::{RandomExt, rand_distr::Uniform};
 use tolenar::{
-    MLP, MLPActivationFn, MLPLossFn, MLPWeightInit, NDArrayGetShape, OptimizerInit, SgdInit,
-    cross_entropy_loss, mae, mae_backward, relu, sigmoid_backward_post_activate, softmax,
-    softmax_backward_post_activate, softmax_backward_pre_activate,
+    CELoss, LossFnForward, MAELoss, MLP, MLPActivationFn, MLPLossFn, MLPWeightInit,
+    NDArrayGetShape, OptimizerInit, SCELoss, SgdInit, cross_entropy_loss, mae, mae_backward, relu,
+    sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
+    softmax_backward_pre_activate,
 };
 
 // fn main() {
@@ -56,6 +57,11 @@ fn main() {
     .unwrap();
     let label = Array2::from_shape_vec([32, 2], label).unwrap();
 
+    let a: &ArrayRef<f32, Dim<[usize; 2]>> = input.deref();
+
+    // let mut mae = CELoss { batch_size: 2 };
+    // mae.forward(&input, &label);
+
     let mut mlp = MLP::new(
         (1, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
         [
@@ -64,7 +70,7 @@ fn main() {
             (8, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
         ],
         (4, 2, MLPWeightInit::HeIn, MLPActivationFn::Identity),
-        MLPLossFn::softmax_cross_entropy_loss(32, 1),
+        SCELoss::new(1, 32),
         SgdInit::new(0.01),
         42,
     )
