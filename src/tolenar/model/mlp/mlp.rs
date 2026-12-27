@@ -1,9 +1,10 @@
 use std::{
-    array,
+    array::{self, TryFromSliceError},
+    fmt::Display,
     ops::{Deref, DerefMut},
 };
 
-use ndarray::{Array2, ArrayBase, Axis, Data, Dim, Dimension, RawData, linalg::Dot};
+use ndarray::{Array2, ArrayBase, ArrayView2, Axis, Data, Dim, Dimension, RawData, linalg::Dot};
 use ndarray_rand::{
     RandomExt,
     rand::{SeedableRng, rngs::SmallRng},
@@ -12,8 +13,8 @@ use ndarray_rand::{
 use num_traits::Float;
 
 use crate::{
-    LossFnBackward, LossFnForward, LossFnState, MLPActivationFn, MLPForwardOutput, MLPWeightInit,
-    Optimizer, OptimizerInit, TolenarErr, relu, relu_backward, sigmoid,
+    LossFnBackward, LossFnForward, LossFnState, MLPActivationFn, MLPForwardOutput, MLPTrainCfg,
+    MLPWeightInit, Optimizer, OptimizerInit, TolenarErr, relu, relu_backward, sigmoid,
     sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
 };
 
@@ -294,6 +295,69 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
             output_layer,
             loss,
         })
+    }
+
+    pub fn train<ReprI, ReprL, F>(
+        &mut self,
+        train_cfg: MLPTrainCfg<
+            ArrayBase<ReprI, Dim<[usize; 2]>, F>,
+            ArrayBase<ReprL, Dim<[usize; 2]>, F>,
+        >,
+    ) -> Result<(), TolenarErr>
+    where
+        F: Float + 'static + Display,
+        ReprI: RawData<Elem = F> + Data,
+        ReprL: RawData<Elem = F> + Data,
+        Optim: Deref<Target = Array2<F>> + DerefMut<Target = Array2<F>> + Optimizer<Array2<F>>,
+        for<'a> LossFn: LossFnForward<ArrayBase<ReprL, Dim<[usize; 2]>, F>, Array2<F>, Output = F>
+            + LossFnBackward<
+                ArrayBase<ReprL, Dim<[usize; 2]>, F>,
+                Array2<F>,
+                ArrayView2<'a, F>,
+                Output = Array2<F>,
+            >,
+    {
+        for epoch in 0..train_cfg.epoch {
+            let print_step = ((epoch + 1) % train_cfg.print_step_loss_and_epoch) == 0;
+            if train_cfg.show_epoch_each_iteration && print_step {
+                println!("Epoch: {}", epoch);
+            }
+
+            let mlp_forward = self.forward(&train_cfg.input, &train_cfg.label)?;
+            if train_cfg.show_loss_each_iteration && print_step {
+                println!("Loss: {}\n", mlp_forward.loss);
+            }
+
+            let shape: [usize; 2] =
+                mlp_forward
+                    .output_layer
+                    .shape()
+                    .try_into()
+                    .map_err(|err: TryFromSliceError| {
+                        TolenarErr::StdTryFromSliceError(
+                            format!(
+                                "MLP::train. Cannot cast {:?} to [usize;2]",
+                                mlp_forward.output_layer.shape()
+                            ),
+                            err,
+                        )
+                    })?;
+
+            let gradient = Array2::<F>::ones([1, 1]);
+            let broadcaseted = gradient.broadcast(shape).ok_or(TolenarErr::Model(format!(
+                "Model::train. cannot broadcast on Array zeros [1, 1] becomes {:?}",
+                shape
+            )))?;
+
+            self.backward(
+                &mlp_forward,
+                &train_cfg.input,
+                &train_cfg.label,
+                &broadcaseted,
+            )?;
+        }
+
+        Ok(())
     }
 
     fn activation_layer_forward<F>(array: &mut Array2<F>, activation: &MLPActivationFn)

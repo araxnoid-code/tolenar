@@ -3,41 +3,11 @@ use std::{fmt::Debug, ops::Deref};
 use ndarray::{Array, Array1, Array2, Array3, ArrayRef, ArrayView3, Axis, Dim};
 use ndarray_rand::{RandomExt, rand_distr::Uniform};
 use tolenar::{
-    CELoss, LossFnForward, MAELoss, MLP, MLPActivationFn, MLPWeightInit, MSELoss, NDArrayGetShape,
-    OptimizerInit, SCELoss, SgdInit, cross_entropy_loss, mae, mae_backward, relu,
+    CELoss, LossFnForward, MAELoss, MLP, MLPActivationFn, MLPTrainCfg, MLPWeightInit, MSELoss,
+    NDArrayGetShape, OptimizerInit, SCELoss, SgdInit, cross_entropy_loss, mae, mae_backward, relu,
     sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
     softmax_backward_pre_activate,
 };
-
-// fn main() {
-//     let vec = (0..32).map(|i| i as f32).collect::<Vec<f32>>();
-//     let input = Array2::<f32>::from_shape_vec([32, 1], vec).unwrap();
-//
-//     let vec = (0..32).map(|i| i as f32 * 2.).collect::<Vec<f32>>();
-//     let label = Array2::<f32>::from_shape_vec([32, 1], vec).unwrap();
-//
-//     let mut mlp = MLP::new(
-//         (1, 4, MLPActivationFn::Identity),
-//         [(4, 4, MLPActivationFn::Identity)],
-//         (4, 1, MLPActivationFn::Identity),
-//         MLPLossFn::MSE,
-//         SgdInit::new(0.0001),
-//     );
-//
-//     for epoch in 0..32 {
-//         let mlp_forward_output = mlp.forward(&input, &label).unwrap();
-//         println!("loss: {}", mlp_forward_output.loss);
-//
-//         let gradient = Array2::<f32>::ones([1, 1]);
-//         let broadcasted = gradient.broadcast([32, 1]).unwrap();
-//         mlp.backward(&mlp_forward_output, &input, &label, &broadcasted)
-//             .unwrap();
-//     }
-//
-//     let predict = mlp.predict(&input);
-//     println!("{}", predict);
-//     println!("actual\n{}", label);
-// }
 
 fn main() {
     let input = (1..33).map(|i| i as f32).collect::<Vec<f32>>();
@@ -65,23 +35,19 @@ fn main() {
             (8, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
         ],
         (4, 2, MLPWeightInit::HeIn, MLPActivationFn::Identity),
-        MSELoss::new(),
+        SCELoss::new(1, 32),
         SgdInit::new(0.01),
         42,
     )
     .unwrap();
 
-    for epoch in 0..100 {
-        let mlp_forward_output = mlp.forward(&input, &label).unwrap();
-        // println!("pred\n{}", mlp_forward_output.output_layer);
-        println!("loss: {}", mlp_forward_output.loss);
-
-        println!("{}", label);
-        println!("pred:\n{}", softmax(&mlp_forward_output.output_layer, 1));
-
-        let gradient = Array2::<f32>::ones([1, 1]);
-        let broadcasted = gradient.broadcast([32, 2]).unwrap();
-        mlp.backward(&mlp_forward_output, &input, &label, &broadcasted)
-            .unwrap();
-    }
+    mlp.train(MLPTrainCfg {
+        input,
+        label,
+        epoch: 100,
+        show_epoch_each_iteration: true,
+        show_loss_each_iteration: true,
+        ..Default::default()
+    })
+    .unwrap();
 }
