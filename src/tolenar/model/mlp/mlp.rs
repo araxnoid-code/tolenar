@@ -1,9 +1,8 @@
-use std::{
-    array::{self, TryFromSliceError},
-    fmt::Display,
-    ops::{Deref, DerefMut},
+use crate::{
+    LossFnBackward, LossFnForward, LossFnState, MLPActivationFn, MLPForwardOutput, MLPTrainCfg,
+    MLPWeightInit, Optimizer, OptimizerInit, TolenarErr, relu, relu_backward, sigmoid,
+    sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
 };
-
 use ndarray::{Array2, ArrayBase, ArrayView2, Axis, Data, Dim, Dimension, RawData, linalg::Dot};
 use ndarray_rand::{
     RandomExt,
@@ -11,20 +10,42 @@ use ndarray_rand::{
     rand_distr::{Distribution, Normal, StandardNormal},
 };
 use num_traits::Float;
-
-use crate::{
-    LossFnBackward, LossFnForward, LossFnState, MLPActivationFn, MLPForwardOutput, MLPTrainCfg,
-    MLPWeightInit, Optimizer, OptimizerInit, TolenarErr, relu, relu_backward, sigmoid,
-    sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
+use std::{
+    array::{self, TryFromSliceError},
+    fmt::Display,
+    ops::{Deref, DerefMut},
 };
 
+/// # MLP (Multi Layer Perceptron)
+/// A deep learning model that allows the creation of input layers and output layers as well as `n` hidden layers.
+///
+/// ## Layer
+/// There are 3 layer divisions:
+/// - input layer
+/// - hidden layer sebanyak n
+/// - output layer
+///
+/// Each layer has its own weight and bias, the backward initialization method can be selected via the `MLPWeightInit` enum.\
+/// Each layer has an activation function that can be selected via `MLPActivationFn`
+/// `forward` works by providing output to the next layer sequentially from the input layer to the output layer.
+/// `backward` works by providing gradients sequentially from the loss to the input layer.
+///
+/// ## Loss
+/// Loss function can be selected through the type that implements it.
+/// - LossFnState trait (used when initializing MLP using `MLP::new()`).
+/// - LossFnForward (especially for the forward phase case).
+/// - LossFnBackward (especially for backward phase).
+///
+/// ## Optimizer
+/// The optimizer can be selected via a type that implements the `Optimizer` trait.,\
+/// initialize the Optimizer using a type that implements the `OptimizerInit` trait
 pub struct MLP<Optim, LossFn, const N: usize> {
     // INPUT
     pub input_size: (usize, usize, MLPWeightInit, MLPActivationFn),
     pub hidden_size: [(usize, usize, MLPWeightInit, MLPActivationFn); N],
     pub output_size: (usize, usize, MLPWeightInit, MLPActivationFn),
 
-    // CONF
+    // LOSS
     pub loss_fn: LossFn,
 
     // WEIGHT
@@ -37,6 +58,47 @@ pub struct MLP<Optim, LossFn, const N: usize> {
 }
 
 impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
+    /// # MLP::new
+    /// MLP initialization
+    ///
+    /// ## input_bias
+    /// initialize input_layer.\
+    /// arguments:\
+    /// (in_features: usize, out_features: usize, `MLPWeightInit`, `MLPActivationFn`)
+    ///
+    /// will initialize a 2D weight of size [in_features, out_features] based on `MLPWeightInit`.\
+    /// will initialize a 2D bias with size [1, out_features], the initial value is 0.\
+    /// `MLPActivationFn` will be the activation function for the input layer.
+    ///
+    /// ## hidden_size
+    /// initialize hidden_layer as many as N.\
+    /// requires an array, the size of the array (N) will be the number of hidden_layers:\
+    /// (in_features: usize, out_features: usize, `MLPWeightInit`, `MLPActivationFn`)
+    ///
+    /// will initialize a 2D weight of size [in_features, out_features] based on `MLPWeightInit`.\
+    /// will initialize a 2D bias with size [1, out_features], the initial value is 0.
+    /// `MLPActivationFn` will be the activation function for the input layer.
+    ///
+    /// ## output_size
+    /// initialize output_layer.\
+    /// arguments:\
+    /// (in_features: usize, out_features: usize, `MLPWeightInit`, `MLPActivationFn`)
+    ///
+    /// will initialize a 2D weight of size [in_features, out_features] based on `MLPWeightInit`.\
+    /// will initialize a 2D bias with size [1, out_features], the initial value is 0.
+    /// `MLPActivationFn` will be the activation function for the input layer.
+    ///
+    /// ## Loss
+    /// Loss function can be selected through the type that implements it.
+    /// - LossFnState trait (used when initializing MLP using `MLP::new()`).
+    /// - LossFnForward (especially for the forward phase case).
+    /// - LossFnBackward (especially for backward phase).
+    ///
+    /// ## optimizer_init
+    /// requires a type that implements the `OptimizerInit` trait.
+    ///
+    /// ## seed
+    /// used for rng in weight initialization,
     pub fn new<F, OptimInit>(
         input_size: (usize, usize, MLPWeightInit, MLPActivationFn),
         hidden_size: [(usize, usize, MLPWeightInit, MLPActivationFn); N],
@@ -115,6 +177,67 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
         })
     }
 
+    /// ## Layer (prediction)
+    /// Run forward on each layer.
+    /// ```md
+    /// input layer
+    ///      ||
+    ///      \/
+    /// Hidden layer
+    ///      ||
+    ///      \/
+    /// Output layer
+    /// ```
+    ///
+    /// ### Input Layer
+    /// The initial layer that directly processes the input.
+    ///
+    /// This layer has a weight (input weight) and a bias (input bias) initialized in the MLP::new method based on the `MLPWeightInit` enum.
+    /// This layer will run the activation function before producing the results for processing by the hidden layer.
+    ///
+    /// function activation can be selected via the `MLPActivationFn` enum.
+    /// ```md
+    /// x = input (obtained the parameters of the method `MLP::forward` or `MLP::predict`)
+    /// input_layer(x) = f((x * input_weight) + input_bias)
+    ///
+    /// Note:
+    /// * = matrix multiplication
+    /// f = activation function
+    /// ```
+    /// ### Hidden Layer
+    /// A layer of n that processes input from the previous layer.
+    ///
+    /// This layer has a hidden weight and a hidden bias for each layer, initialized in the MLP::new method based on the `MLPWeightInit` enum.
+    /// Each hidden layer runs an activation function before producing results for processing by the next layer.
+    ///
+    /// function activation can be selected via the `MLPActivationFn` enum.
+    /// ```md
+    /// i = input (comes from the output of the input_layer)
+    /// hidden_layer_1(i) = h_1 = f_1((i * hidden_1_weight) + hidden_1_bias)
+    /// hidden_layer_2(h_1) = h_2 = f_2((h_1 * hidden_2_weight) + hidden_2_bias)
+    /// hidden_layer_3(h_2) = h_3 = f_3((h2 * hidden_3_weight) + hidden_3_bias)
+    /// ...
+    /// hidden_layer_n(h_{n-1}) = h_n = f_n((h_{n-1} * hidden_n_weight) + hidden_n_bias)
+    ///
+    /// NOTE:
+    /// * = matrix multiplication
+    /// f_n = activation function on the `n` th layer
+    /// ```
+    ///
+    /// ### Output Layer
+    /// The last layer that receives input from the results of the hidden layer.
+    ///
+    /// This layer has a weight (output weight) and bias (output bias) initialized in the MLP::new method based on the `MLPWeightInit` enum.
+    /// This layer will run the activation function before returning the final result of the forward flow.
+    ///
+    /// function activation can be selected via the `MLPActivationFn` enum.
+    /// ```md
+    /// h_n = input (comes from the output of the hidden_layer)
+    /// output_layer(h_n) = f((h_n * output_weight) + output_bias)
+    /// NOTE:
+    /// * = matrix multiplication
+    /// f = activation function
+    /// ```
     pub fn predict<F, Repr>(&self, input: &ArrayBase<Repr, Dim<[usize; 2]>, F>) -> Array2<F>
     where
         Optim: Deref<Target = Array2<F>>,
@@ -142,6 +265,241 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
         output_layer
     }
 
+    /// ## Forward
+    /// Requires 2D `input` to be processed into predictions by the layer and 2D `label` as actual data to measure the model's prediction error.
+    ///
+    /// ## Layer (forward phase)
+    /// Run forward on each layer.
+    /// ```md
+    /// input layer
+    ///      ||
+    ///      \/
+    /// Hidden layer
+    ///      ||
+    ///      \/
+    /// Output layer
+    ///      ||
+    ///      \/
+    ///     Loss
+    /// ```
+    ///
+    /// ### Input Layer
+    /// The initial layer that directly processes the input.
+    ///
+    /// This layer has a weight (input weight) and a bias (input bias) initialized in the MLP::new method based on the `MLPWeightInit` enum.
+    /// This layer will run the activation function before producing the results for processing by the hidden layer.
+    ///
+    /// function activation can be selected via the `MLPActivationFn` enum.
+    /// ```md
+    /// x = input (obtained the parameters of the method `MLP::forward` or `MLP::predict`)
+    /// input_layer(x) = f((x * input_weight) + input_bias)
+    ///
+    /// Note:
+    /// * = matrix multiplication
+    /// f = activation function
+    /// ```
+    /// ### Hidden Layer
+    /// A layer of n that processes input from the previous layer.
+    ///
+    /// This layer has a hidden weight and a hidden bias for each layer, initialized in the MLP::new method based on the `MLPWeightInit` enum.
+    /// Each hidden layer runs an activation function before producing results for processing by the next layer.
+    ///
+    /// function activation can be selected via the `MLPActivationFn` enum.
+    /// ```md
+    /// i = input (comes from the output of the input_layer)
+    /// hidden_layer_1(i) = h_1 = f_1((i * hidden_1_weight) + hidden_1_bias)
+    /// hidden_layer_2(h_1) = h_2 = f_2((h_1 * hidden_2_weight) + hidden_2_bias)
+    /// hidden_layer_3(h_2) = h_3 = f_3((h2 * hidden_3_weight) + hidden_3_bias)
+    /// ...
+    /// hidden_layer_n(h_{n-1}) = h_n = f_n((h_{n-1} * hidden_n_weight) + hidden_n_bias)
+    ///
+    /// NOTE:
+    /// * = matrix multiplication
+    /// f_n = activation function on the `n` th layer
+    /// ```
+    ///
+    /// ### Output Layer
+    /// The last layer that receives input from the results of the hidden layer.
+    ///
+    /// This layer has a weight (output weight) and bias (output bias) initialized in the MLP::new method based on the `MLPWeightInit` enum.
+    /// This layer will run the activation function before returning the final result of the forward flow.
+    ///
+    /// function activation can be selected via the `MLPActivationFn` enum.
+    /// ```md
+    /// h_n = input (comes from the output of the hidden_layer)
+    /// output_layer(h_n) = f((h_n * output_weight) + output_bias)
+    /// NOTE:
+    /// * = matrix multiplication
+    /// f = activation function
+    /// ```
+    ///
+    /// ## Loss
+    /// Loss function can be selected through the type that implements it.
+    /// - LossFnState trait (used when initializing MLP using `MLP::new()`).
+    /// - LossFnForward (especially for the forward phase case).
+    /// - LossFnBackward (especially for backward phase).
+    ///
+    /// when the forward phase (using MLP::forward) will be executed after the output layer gives the results,\
+    /// Loss will perform calculations using labels and outputs (predictions).
+    ///
+    /// ```md
+    /// label = obtained from the `MLP::backward` method parameter
+    /// o = input (comes from the output output_layer)
+    /// loss_score = Loss(label, o)
+    ///
+    /// NOTE:
+    /// The calculation of `Loss` depends on the loss method selected during initialization.
+    /// ```
+    pub fn forward<F, ReprI, ReprL>(
+        &mut self,
+        input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
+        label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
+    ) -> Result<MLPForwardOutput<F>, TolenarErr>
+    where
+        Optim: Deref<Target = Array2<F>>,
+        ReprI: RawData<Elem = F> + Data,
+        ReprL: RawData<Elem = F> + Data,
+        F: Float + 'static + Display,
+        ArrayBase<ReprI, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
+        LossFn: LossFnForward<ArrayBase<ReprL, Dim<[usize; 2]>, F>, Array2<F>, Output = F>,
+    {
+        let mut input_layer = input.dot(&self.input_weight) + self.input_bias.deref();
+        Self::activation_layer_forward(&mut input_layer, &self.input_size.3);
+
+        let mut hidden_layer = Vec::<Array2<F>>::with_capacity(self.hidden_size.len());
+        self.hidden_weights
+            .iter()
+            .zip(self.hidden_bias.iter())
+            .enumerate()
+            .try_for_each(|(i, (weight, bias))| {
+                let hidden = if i == 0 {
+                    &input_layer
+                } else {
+                    hidden_layer.get(i - 1).ok_or(TolenarErr::Model(String::from("MLP::forward. Failed to access the output of the hidden layer before n (n - 1)")))?
+                };
+
+                let mut out = hidden.dot(weight.deref()) + bias.deref();
+
+                Self::activation_layer_forward(&mut out, &self.hidden_size[i].3);
+
+                hidden_layer.push(out);
+                Ok::<(), TolenarErr>(())
+            })?;
+
+        let mut output_layer = hidden_layer
+            .last()
+            .ok_or(TolenarErr::Model(String::from(
+                "MLP::forward. hidden layer has no output",
+            )))?
+            .dot(self.output_weight.deref())
+            + self.output_bias.deref();
+
+        Self::activation_layer_forward(&mut output_layer, &self.output_size.3);
+
+        let loss = self.loss_fn.forward(label, &output_layer)?;
+
+        Ok(MLPForwardOutput {
+            input_layer,
+            hidden_layer,
+            output_layer,
+            loss,
+        })
+    }
+
+    /// ## Backward
+    /// Requires `MLPForwardOutput` derived from MLP::forward.\
+    /// Requires input (the same input as the MLP::forward argument).\
+    /// Requires a label (the same label as the MLP::forward argument).\
+    /// Requires Initial Gradient. (can be initialized an array of ones of shape [1] then broadcast to the label size).
+    ///
+    /// ## Layer (backward phase)
+    /// Run backward from loss to each layer up to input_layer.\
+    /// weight will be updated immediately when running MLP::backward.
+    ///
+    /// ```md
+    /// input layer
+    ///      /\
+    ///      ||
+    /// Hidden layer
+    ///      /\
+    ///      ||
+    /// Output layer
+    ///      /\
+    ///      ||
+    ///     Loss
+    /// ```
+    ///
+    /// ### Loss
+    /// Directly runs the `backward` method of the `LossFnBackward` trait which produces a gradient loss against the prediction.
+    /// ```md
+    /// label = obtained from the `MLP::backward` method parameter
+    /// o = input (comes from the output output_layer)
+    /// gradient = d_Loss(label, x)/d_o = d_L/d_o
+    ///
+    /// NOTE:
+    /// The backward `Loss` formula depends on the loss method selected during initialization.
+    /// ```
+    ///
+    /// ### Output Layer
+    /// ```md
+    /// h_n = input (comes from the output of the hidden_layer)
+    /// output_layer(h_n) = f((h_n * output_weight) + output_bias) = o
+    ///
+    /// d_L/d_h_n = [d_L/d_o * f'] * output_weight^T
+    /// d_L/d_output_bias = Σ_{batch} (d_L/d_o * f')
+    /// d_L/d_output_weight = h_n^T * [d_L/d_o * f']
+    ///
+    /// NOTE:
+    /// * = matrix multiplication
+    /// f = activation function
+    /// ^T = Transpose
+    /// ```
+    ///
+    /// ### Hidden Layer
+    /// ```md
+    /// i = input (comes from the output of the input_layer) = h_0
+    /// hidden_layer_n(h_{n-1}) = h_n = f_n((h_{n-1} * hidden_n_weight) + hidden_n_bias)
+    ///
+    /// d_L/d_h_{n-1} = [d_L/d_h_n * f_n'] * hidden_n_weight^T
+    /// d_L/d_hidden_n_weight = h_{n-1}^T * [d_L/d_h_n * f_n']
+    /// d_L/d_hidden_n_bias = Σ_{batch}(d_L/d_h_n * f_n')
+    ///
+    /// NOTE:
+    /// * = matrix multiplication
+    /// f_n = activation function pada layer ke n
+    /// ^T = Transpose
+    /// ```
+    ///
+    /// ### Input Layer
+    /// ```md
+    /// x = input (obtained the parameters of the method `MLP::forward` or `MLP::predict`)
+    /// input_layer(x) = f((x * input_weight) + input_bias) = h_0
+    ///
+    /// d_L/d_input_weight = x^T * [d_L/d_h_0 * f']
+    /// d_L/d_input_bias =  Σ_{batch}(d_L/d_h_0 * f')
+    ///
+    /// Note:
+    /// * = matrix multiplication
+    /// f = activation function
+    /// ^T = Transpose
+    /// ```
+    ///
+    /// #### NOTE: d_L/d_weight and d_L/d_bias
+    /// `d_L/d_weight` using matrix multiplication, it has handled the batch case > 1
+    ///
+    /// `d_L/d_bias` In the case of batch > 1, broadcasting can be used, so when going backward it requires summation between batches.
+    ///
+    /// ## Optimizer
+    /// The optimizer can be selected via a type that implements the `Optimizer` trait.,\
+    /// initialize the Optimizer using a type that implements the `OptimizerInit` trait
+    ///
+    /// Each weight will be wrapped by the optimizer, the optimizer will update the weight it wraps.
+    /// ```md
+    /// weight_n_new = optimizer_n(weight_n_old, gradient)
+    ///
+    /// NOTE:
+    /// The calculations in `optimizer n` depend on the optimization method chosen during initialization.
+    /// ```
     pub fn backward<F, ReprI, ReprL, ReprG>(
         &mut self,
         mlp_forward: &MLPForwardOutput<F>,
@@ -154,7 +512,7 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
         ReprG: RawData<Elem = F> + Data,
         ReprI: RawData<Elem = F> + Data,
         ReprL: RawData<Elem = F> + Data,
-        F: Float + 'static,
+        F: Float + 'static + Display,
         LossFn: LossFnBackward<
                 ArrayBase<ReprL, Dim<[usize; 2]>, F>,
                 Array2<F>,
@@ -241,68 +599,25 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
         Ok(())
     }
 
-    pub fn forward<F, ReprI, ReprL>(
+    /// ## Train
+    /// Executes MLP::forward and MLP::backward in the specified standard flow.
+    /// ```md
+    /// forward & validation (loss) <------
+    ///           ||                      | (repeated as many epochs)
+    ///           \/                      |
+    /// backward & optimization (optim) ---
+    /// ```
+    ///
+    /// Requires 2D `input` to be processed into predictions by the layer and 2D `label` as actual data to measure the model's prediction error.
+    ///
+    /// ## train_cfg
+    /// `MLPTrainCfg` merupakan struct yang memiliki opsi konfigurasi.
+    pub fn train<ReprI, ReprL, F>(
         &mut self,
         input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
         label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
-    ) -> Result<MLPForwardOutput<F>, TolenarErr>
-    where
-        Optim: Deref<Target = Array2<F>>,
-        ReprI: RawData<Elem = F> + Data,
-        ReprL: RawData<Elem = F> + Data,
-        F: Float + 'static,
-        ArrayBase<ReprI, Dim<[usize; 2]>, F>: Dot<Array2<F>, Output = Array2<F>>,
-        LossFn: LossFnForward<ArrayBase<ReprL, Dim<[usize; 2]>, F>, Array2<F>, Output = F>,
-    {
-        let mut input_layer = input.dot(&self.input_weight) + self.input_bias.deref();
-        Self::activation_layer_forward(&mut input_layer, &self.input_size.3);
-
-        let mut hidden_layer = Vec::<Array2<F>>::with_capacity(self.hidden_size.len());
-        self.hidden_weights
-            .iter()
-            .zip(self.hidden_bias.iter())
-            .enumerate()
-            .try_for_each(|(i, (weight, bias))| {
-                let hidden = if i == 0 {
-                    &input_layer
-                } else {
-                    hidden_layer.get(i - 1).ok_or(TolenarErr::Model(String::from("MLP::forward. Failed to access the output of the hidden layer before n (n - 1)")))?
-                };
-
-                let mut out = hidden.dot(weight.deref()) + bias.deref();
-
-                Self::activation_layer_forward(&mut out, &self.hidden_size[i].3);
-
-                hidden_layer.push(out);
-                Ok::<(), TolenarErr>(())
-            })?;
-
-        let mut output_layer = hidden_layer
-            .last()
-            .ok_or(TolenarErr::Model(String::from(
-                "MLP::forward. hidden layer has no output",
-            )))?
-            .dot(self.output_weight.deref())
-            + self.output_bias.deref();
-
-        Self::activation_layer_forward(&mut output_layer, &self.output_size.3);
-
-        let loss = self.loss_fn.forward(label, &output_layer)?;
-
-        Ok(MLPForwardOutput {
-            input_layer,
-            hidden_layer,
-            output_layer,
-            loss,
-        })
-    }
-
-    pub fn train<ReprI, ReprL, F>(
-        &mut self,
-        train_cfg: MLPTrainCfg<
-            ArrayBase<ReprI, Dim<[usize; 2]>, F>,
-            ArrayBase<ReprL, Dim<[usize; 2]>, F>,
-        >,
+        epoch: usize,
+        mut train_cfg: MLPTrainCfg<F>,
     ) -> Result<(), TolenarErr>
     where
         F: Float + 'static + Display,
@@ -317,15 +632,21 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
                 Output = Array2<F>,
             >,
     {
-        for epoch in 0..train_cfg.epoch {
+        for epoch in 0..epoch {
             let print_step = ((epoch + 1) % train_cfg.print_step_loss_and_epoch) == 0;
             if train_cfg.show_epoch_each_iteration && print_step {
                 println!("Epoch: {}", epoch);
             }
 
-            let mlp_forward = self.forward(&train_cfg.input, &train_cfg.label)?;
+            let mlp_forward = self.forward(input, label)?;
             if train_cfg.show_loss_each_iteration && print_step {
                 println!("Loss: {}\n", mlp_forward.loss);
+            }
+
+            if let Some(save) = &mut train_cfg.save_loss_each_epoch {
+                if (epoch + 1) % save.1 == 0 {
+                    save.0.push(mlp_forward.loss);
+                }
             }
 
             let shape: [usize; 2] =
@@ -349,12 +670,7 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
                 shape
             )))?;
 
-            self.backward(
-                &mlp_forward,
-                &train_cfg.input,
-                &train_cfg.label,
-                &broadcaseted,
-            )?;
+            self.backward(&mlp_forward, input, label, &broadcaseted)?;
         }
 
         Ok(())

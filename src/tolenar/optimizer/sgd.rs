@@ -1,4 +1,7 @@
-use std::ops::{Deref, DerefMut, Mul, SubAssign};
+use std::{
+    fmt::Display,
+    ops::{Deref, DerefMut, Mul, SubAssign},
+};
 
 use crate::{Optimizer, OptimizerInit};
 
@@ -53,6 +56,7 @@ impl<A, F> Sgd<A, F> {
 impl<A, F, G, Out> Optimizer<G> for Sgd<A, F>
 where
     F: Copy,
+    G: Display,
     for<'a> &'a G: Mul<F, Output = Out>,
     for<'a> A: SubAssign<&'a Out>,
 {

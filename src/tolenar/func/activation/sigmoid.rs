@@ -3,7 +3,7 @@ use num_traits::Float;
 
 /// # sigmoid
 /// ```md
-/// sigmoid(x) = 1/(1 - e^x)
+/// sigmoid(x) = 1/(1 + e^x)
 /// ```
 pub fn sigmoid<'a, I, F>(input: &'a I) -> Array<F, <&'a I as IntoNdProducer>::Dim>
 where
@@ -11,14 +11,14 @@ where
     &'a I: IntoNdProducer<Item = &'a F>,
 {
     let one = F::one();
-    Zip::from(input).map_collect(|i| (one - i.exp().recip()).recip())
+    Zip::from(input).map_collect(|i| (one + i.exp().recip()).recip())
 }
 
 /// # sigmoid_backward_post_activate
 /// Receives an array derived from the corresponding sigmoid output.
 /// ```md
 /// # Input
-/// sigmoid(x) = 1/(1 - e^x)
+/// sigmoid(x) = 1/(1 + e^x)
 ///
 /// # Process
 /// d_sigmoid(x)/d_x = sigmoid(x) * (1 - sigmoid(x))
@@ -42,7 +42,7 @@ where
 /// # sigmoid_backward_pre_activate
 /// Receives an array derived from the corresponding sigmoid input.
 /// ```md
-/// sigmoid(x) = 1/(1 - e^x)
+/// sigmoid(x) = 1/(1 + e^x)
 /// d_sigmoid(x)/d_x = sigmoid(x) * (1 - sigmoid(x))
 /// d_L(x)/d_x = sigmoid(x) * (1 - sigmoid(x)) * gradient
 /// ```

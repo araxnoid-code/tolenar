@@ -9,10 +9,10 @@ use std::ops::{Deref, Div};
 /// # SCELoss (Softmax Cross Entropy Loss)
 /// ### Initialization
 /// Uses `softmax` and `cross_entropy_loss` when forward and `softmax_cross_entropy_loss_backward` when backward.\
-/// Requires usize as `batch_size` and usize as `axis`.
+/// Requires usize as `axis`.
 /// recommended use:
 /// ```rs
-/// SCELoss::new(1, 32) // 1: axis, 32: batch_size
+/// SCELoss::new(1) // 1: axis
 /// ```
 ///
 /// struct that implements `LossFnForward`, using the `softmax` and `cross_entropy_loss` function in the forward method.\
@@ -20,12 +20,14 @@ use std::ops::{Deref, Div};
 /// Loss will immediately run softmax when using this struct,\
 /// make sure there is no use of softmax activation in the previous layer to avoid softmax being used twice.
 /// ```md
+/// batch_size = obtained from the first index of the input shape
 /// prob = softmax(logit)
 /// cel(label, prob) = sum(-label * ln(prob + eps)) / batch_size
 /// ```
 ///
 /// struct that implements `LossFnBackward`, using the `softmax_cross_entropy_loss_backward` function in the backward method.
 /// ```md
+/// batch_size = obtained from the first index of the input shape
 /// d_cel(label, prob)/d_logit = (prob - label) / batch_size
 /// d_L/d_logit = ((prob - label) / batch_size) * gradient
 /// ```
@@ -34,29 +36,26 @@ use std::ops::{Deref, Div};
 /// This struct stores state (in the form of the results of function operations used for backward), `LossFnState` is implemented as a marker for this state.
 pub struct SCELoss<Arr> {
     axis: usize,
-    batch_size: usize,
     softmax: Option<Arr>,
 }
 
 impl<Arr> SCELoss<Arr> {
-    /// Requires usize as `batch_size` and usize as `axis`.
+    /// Requires usize as `axis`.
     /// ```rs
-    /// SCELoss::new(1, 32) // 1: axis, 32: batch_size
+    /// SCELoss::new(1) // 1: axis
     /// ```
-    /// `axis` digunakan oleh softmax.\
     /// `batch_size` digunakan oleh cross_entropy_loss
-    pub fn new(axis: usize, batch_size: usize) -> SCELoss<Arr> {
+    pub fn new(axis: usize) -> SCELoss<Arr> {
         Self {
             axis,
-            batch_size,
             softmax: None,
         }
     }
 
-    pub fn new_with_softmax_state(axis: usize, batch_size: usize, softmax: Arr) -> SCELoss<Arr> {
+    /// Initialize `SCELoss` with initial softmax.
+    pub fn new_with_softmax_state(axis: usize, softmax: Arr) -> SCELoss<Arr> {
         Self {
             axis,
-            batch_size,
             softmax: Some(softmax),
         }
     }
@@ -78,6 +77,7 @@ where
 
     /// using the `softmax` and `cross_entropy_loss` function
     /// ```md
+    /// batch_size = obtained from the first index of the input shape
     /// prob = softmax(logit)
     /// cel(label, prob) = sum(-label * ln(prob + eps)) / batch_size
     /// ```
@@ -85,8 +85,7 @@ where
     /// make sure there is no use of softmax activation in the previous layer to avoid softmax being used twice.
     fn forward(&mut self, label: &L, logit: &P) -> Result<Self::Output, TolenarErr> {
         let softmax = softmax(logit, self.axis);
-        let loss =
-            cross_entropy_loss::<_, Array<F, Dim<D>>, _, _>(label, &softmax, self.batch_size);
+        let loss = cross_entropy_loss::<_, Array<F, Dim<D>>, _, _>(label, &softmax);
         self.softmax = Some(softmax);
         loss
     }
@@ -106,6 +105,7 @@ where
 
     /// using the `softmax_cross_entropy_loss_backward` function
     /// ```md
+    /// batch_size = obtained from the first index of the input shape
     /// d_cel(label, prob)/d_logit = (prob - label) / batch_size
     /// d_L/d_logit = ((prob - label) / batch_size) * gradient
     /// ```
@@ -114,7 +114,7 @@ where
         let softmax = self.softmax.as_ref().ok_or(TolenarErr::Loss(String::from(
             "MLP::loss_layer_backward. softmax is None while backward phase",
         )))?;
-        softmax_cross_entropy_loss_backward(label, softmax, self.batch_size, gradient)
+        softmax_cross_entropy_loss_backward(label, softmax, gradient)
     }
 }
 
