@@ -305,7 +305,7 @@ d_L/d_hidden_n_bias = Σ_{batch}(d_L/d_h_n * f_n')
 
 NOTE:
 * = matrix multiplication
-f_n = activation function pada layer ke n
+f_n = activation function on the n th layer
 ^T = Transpose
 ```
 
@@ -426,7 +426,7 @@ fn main() {
 ```
 
 ### train_cfg
-`MLPTrainCfg` merupakan struct yang memiliki opsi konfigurasi.
+`MLPTrainCfg` is a struct that has configuration options.
 
 ## Optimizer
 The optimizer can be selected via a type that implements the `Optimizer` trait.,\
@@ -453,7 +453,7 @@ function is the same as `MLP::save_params(&self, path: &str)`.\
 The difference is that this method will consume itself and not clone each parameter during the saving process.
 
 ## load_params
-gunakan method `MLP::load_params(path: &str, loss_fn, optimizer_init)`\
+use `MLP::load_params(path: &str, loss_fn, optimizer_init)` method\
 loss_fn dan optimizer_init adalah Generic Type.
 ```rs
 pub fn load_params<F, OptimInit>(
