@@ -6,7 +6,7 @@ use ndarray::{Array, ArrayRef, Dim, Dimension, IntoNdProducer, RemoveAxis};
 use num_traits::Float;
 use std::ops::{Deref, Div};
 
-/// # SCELoss (Softmax Cross Entropy Loss)
+/// # SCELoss (Softmax + Cross Entropy Loss)
 /// ### Initialization
 /// Uses `softmax` and `cross_entropy_loss` when forward and `softmax_cross_entropy_loss_backward` when backward.\
 /// Requires usize as `axis`.
@@ -44,7 +44,6 @@ impl<Arr> SCELoss<Arr> {
     /// ```rs
     /// SCELoss::new(1) // 1: axis
     /// ```
-    /// `batch_size` digunakan oleh cross_entropy_loss
     pub fn new(axis: usize) -> SCELoss<Arr> {
         Self {
             axis,

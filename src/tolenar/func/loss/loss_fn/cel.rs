@@ -49,6 +49,7 @@ where
 
     /// using the `cross_entropy_loss` function
     /// ```md
+    /// eps = 1e-7
     /// batch_size = obtained from the first index of the input shape
     /// cel(label, prob) = sum(-label * ln(prob + eps)) / batch_size
     /// ```

@@ -12,3 +12,5 @@ pub use optimizer::*;
 
 mod util;
 pub use util::*;
+
+pub use ndarray;

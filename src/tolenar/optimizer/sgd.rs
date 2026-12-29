@@ -19,6 +19,7 @@ pub struct SgdInit<F> {
 }
 
 impl<F> SgdInit<F> {
+    /// Requires a Learning Rate (lr) to be provided during SGD initialization.
     pub fn new(lr: F) -> SgdInit<F> {
         Self { lr }
     }
