@@ -224,6 +224,34 @@ using the `MLP::backward()` method.
 - The gradient is a 2D array that has the same shape as the label. As a standard,\
   initialize the gradient as an array of scalar ones and then broadcast it to the shape label.
 
+exemple code:
+```rs
+fn main() {
+    let input = Array2::from_shape_vec([3, 1], vec![1., 2., 3.]).unwrap();
+    let label = Array2::from_shape_vec([3, 1], vec![2., 4., 6.]).unwrap();
+
+    let mut mlp = MLP::new(
+        (1, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
+        vec![
+            (4, 4, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+            (4, 4, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+        ],
+        (4, 1, MLPWeightInit::HeIn, MLPActivationFn::Identity),
+        MSELoss::new(),
+        SgdInit::new(0.01),
+        42,
+    )
+    .expect("MLP initialization failed");
+
+    let mlp_forward_output = mlp.forward(&input, &label).expect("forward error");
+
+    let gradient = Array1::<f32>::ones([1]);
+    let broadcasted = gradient.broadcast([3, 1]).expect("broadcast err");
+    mlp.backward(&mlp_forward_output, &input, &label, &broadcasted)
+        .expect_err("backward error");
+}
+```
+
 Run backward from loss to each layer up to input_layer.\
 weight will be updated immediately when running MLP::backward.
 
@@ -314,6 +342,29 @@ accept input in the form of a 2D array.
 
 This method will run a flow similar to `MLP::forward`, but without any additional steps such as storing all outputs of each layer operation and not running `loss` operations.
 
+exemple code:
+```rs
+fn main() {
+    let input = Array2::from_shape_vec([3, 1], vec![1., 2., 3.]).unwrap();
+    let label = Array2::from_shape_vec([3, 1], vec![2., 4., 6.]).unwrap();
+
+    let mut mlp = MLP::new(
+        (1, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
+        vec![
+            (4, 4, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+            (4, 4, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+        ],
+        (4, 1, MLPWeightInit::HeIn, MLPActivationFn::Identity),
+        MSELoss::new(),
+        SgdInit::new(0.01),
+        42,
+    )
+    .expect("MLP initialization failed");
+
+    let prediction = mlp.predict(&input);
+}
+```
+
 ## Train
 use `MLP::train` method:
 ```rs
@@ -339,6 +390,40 @@ backward & optimization (optim) ---
 ```
 
 Requires 2D `input` to be processed into predictions by the layer and 2D `label` as actual data to measure the model's prediction error.
+
+exemple code:
+```rs
+fn main() {
+    let input = Array2::from_shape_vec([3, 1], vec![1., 2., 3.]).unwrap();
+    let label = Array2::from_shape_vec([3, 1], vec![2., 4., 6.]).unwrap();
+
+    let mut mlp = MLP::new(
+        (1, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
+        vec![
+            (4, 4, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+            (4, 4, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+        ],
+        (4, 1, MLPWeightInit::HeIn, MLPActivationFn::Identity),
+        MSELoss::new(),
+        SgdInit::new(0.01),
+        42,
+    )
+    .expect("MLP initialization failed");
+
+    mlp.train(
+        &input,
+        &label,
+        100,
+        MLPTrainCfg {
+            show_epoch_each_iteration: true,
+            show_loss_each_iteration: true,
+            print_step_loss_and_epoch: 5,
+            ..Default::default()
+        },
+    )
+    .expect("train error");
+}
+```
 
 ### train_cfg
 `MLPTrainCfg` merupakan struct yang memiliki opsi konfigurasi.

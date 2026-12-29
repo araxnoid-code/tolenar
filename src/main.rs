@@ -1,6 +1,6 @@
 use std::fs;
 
-use ndarray::Array2;
+use ndarray::{Array1, Array2};
 use tolenar::{
     CELoss, MLP, MLPActivationFn, MLPParamsSaved, MLPTrainCfg, MLPWeightInit, MSELoss, SCELoss,
     SgdInit,
@@ -23,7 +23,18 @@ fn main() {
     )
     .expect("MLP initialization failed");
 
-    let mlp_forward_output = mlp.forward(&input, &label).expect("forward error");
+    mlp.train(
+        &input,
+        &label,
+        100,
+        MLPTrainCfg {
+            show_epoch_each_iteration: true,
+            show_loss_each_iteration: true,
+            print_step_loss_and_epoch: 5,
+            ..Default::default()
+        },
+    )
+    .expect("train error");
 }
 
 // [[1.051842, -0.19369297],
