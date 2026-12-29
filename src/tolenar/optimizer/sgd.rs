@@ -3,6 +3,8 @@ use std::{
     ops::{Deref, DerefMut, Mul, SubAssign},
 };
 
+use ndarray::Array;
+
 use crate::{Optimizer, OptimizerInit};
 
 /// # SgdInit
@@ -41,6 +43,7 @@ where
 /// ```md
 /// w_new = w_old - lr * gradient
 /// ```
+#[derive(Clone)]
 pub struct Sgd<A, F> {
     pub array: A,
     pub lr: F,
@@ -80,5 +83,11 @@ impl<A, F> Deref for Sgd<A, F> {
 impl<A, F> DerefMut for Sgd<A, F> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.array
+    }
+}
+
+impl<F, D> From<Sgd<Array<F, D>, F>> for Array<F, D> {
+    fn from(value: Sgd<Array<F, D>, F>) -> Self {
+        value.array
     }
 }

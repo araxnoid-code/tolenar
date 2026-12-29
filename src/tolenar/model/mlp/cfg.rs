@@ -1,8 +1,10 @@
 use crate::TolenarErr;
 use num_traits::Float;
+use serde::{Deserialize, Serialize};
 
 /// # MLPAWeightInit
 /// Enum that specifies the weight initialization method in MLP
+#[derive(Serialize, Deserialize, Clone)]
 pub enum MLPWeightInit {
     /// # HeIn
     /// He Initializes based on in_features
@@ -80,6 +82,7 @@ impl MLPWeightInit {
 
 /// # MLPActivationFn
 /// functions to determine the activation function used for each layer (input, hidden and output) in MLP.
+#[derive(Serialize, Deserialize, Clone)]
 pub enum MLPActivationFn {
     /// # MLPActivationFn::Identity
     /// is an identity function. In MLP, no operations are performed.

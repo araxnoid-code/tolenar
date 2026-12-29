@@ -1,7 +1,126 @@
 # MLP (Multi Layer Perceptron)
 A deep learning model that allows the creation of input layers and output layers as well as `n` hidden layers.
 
+## Initialization `new`
+menggunakan method `MLP::new`, dengan parameters di bawah ini:
+```rs
+    pub fn new<F, OptimInit>(
+        input_size: (usize, usize, MLPWeightInit, MLPActivationFn),
+        hidden_size: Vec<(usize, usize, MLPWeightInit, MLPActivationFn)>,
+        output_size: (usize, usize, MLPWeightInit, MLPActivationFn),
+        loss_fn: LossFn,
+        optimizer_init: OptimInit,
+        seed: u64,
+    ) -> Result<MLP<Optim, LossFn>, TolenarErr>
+    where
+        LossFn: LossFnState<Array2<F>>,
+        OptimInit: OptimizerInit<Array2<F>, F, Optim = Optim>,
+        F: Float,
+        StandardNormal: Distribution<F>,
+    {
+        //...
+    }
+```
+
+exemple code:
+```rs
+    let mlp = MLP::new(
+        (6, 8, MLPWeightInit::HeIn, MLPActivationFn::Relu),
+        vec![
+            (8, 16, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+            (16, 16, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+            (16, 8, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+        ],
+        (8, 2, MLPWeightInit::HeIn, MLPActivationFn::Identity),
+        MSELoss::new(),
+        SgdInit::new(0.1),
+        42,
+    )
+    .expect("MLP initialization failed");
+```
+
+### input_bias
+initialize input_layer.\
+arguments:\
+(in_features: usize, out_features: usize, `MLPWeightInit`, `MLPActivationFn`)
+
+will initialize a 2D weight of size [in_features, out_features] based on `MLPWeightInit`.\
+will initialize a 2D bias with size [1, out_features], the initial value is 0.\
+
+`MLPActivationFn` will be the activation function for the input layer.
+
+### hidden_size
+initialize hidden_layer as many as N.\
+requires an vector, the length of the vector will be the number of hidden_layers:\
+(in_features: usize, out_features: usize, `MLPWeightInit`, `MLPActivationFn`)
+
+will initialize a 2D weight of size [in_features, out_features] based on `MLPWeightInit`.\
+will initialize a 2D bias with size [1, out_features], the initial value is 0.
+
+`MLPActivationFn` will be the activation function for the input layer.
+
+### output_size
+initialize output_layer.\
+arguments:\
+(in_features: usize, out_features: usize, `MLPWeightInit`, `MLPActivationFn`)
+
+will initialize a 2D weight of size [in_features, out_features] based on `MLPWeightInit`.\
+will initialize a 2D bias with size [1, out_features], the initial value is 0.
+
+`MLPActivationFn` will be the activation function for the input layer.
+
+### Loss
+Loss function can be selected through the type that implements it.
+- LossFnState trait (used when initializing MLP using `MLP::new()`).
+- LossFnForward (especially for the forward phase case).
+- LossFnBackward (especially for backward phase).
+
+### optimizer_init
+requires a type that implements the `OptimizerInit` trait.
+
+### seed
+used for rng in weight initialization,
+
+
 ## Layer (forward phase)
+using the `MLP::forward(&mut self, input, output)` method. To be more precise:
+```rs
+    pub fn forward<F, ReprI, ReprL>(
+        &mut self,
+        input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
+        label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
+    ) -> Result<MLPForwardOutput<F>, TolenarErr>
+    where
+        //...
+    {
+        //...
+    }
+```
+input and label are 2D arrays.
+
+example code:
+```rs
+fn main() {
+    let input = Array2::from_shape_vec([3, 1], vec![1., 2., 3.]).unwrap();
+    let label = Array2::from_shape_vec([3, 1], vec![2., 4., 6.]).unwrap();
+
+    let mut mlp = MLP::new(
+        (1, 4, MLPWeightInit::HeIn, MLPActivationFn::Relu),
+        vec![
+            (4, 4, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+            (4, 4, MLPWeightInit::HeIn, MLPActivationFn::Sigmoid),
+        ],
+        (4, 1, MLPWeightInit::HeIn, MLPActivationFn::Identity),
+        MSELoss::new(),
+        SgdInit::new(0.01),
+        42,
+    )
+    .expect("MLP initialization failed");
+
+    let mlp_forward_output = mlp.forward(&input, &label).expect("forward error");
+}
+```
+
 Run forward on each layer.
 ```md
 input layer
@@ -85,6 +204,26 @@ The calculation of `Loss` depends on the loss method selected during initializat
 ```
 
 ## Layer (backward phase)
+menggunakan method `MLP::backward()`.
+```rs
+    pub fn backward<F, ReprI, ReprL, ReprG>(
+        &mut self,
+        mlp_forward: &MLPForwardOutput<F>,
+        input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
+        label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
+        gradient: &ArrayBase<ReprG, Dim<[usize; 2]>, F>,
+    ) -> Result<(), TolenarErr>
+    where
+        //...
+    {
+        //...
+    }
+```
+- memerlukan `MLPForwardOutput` yang di dapatkan dari output method `MLP::forward`.\
+- input dan label merupakan array 2D, input dan label yang sama saat forward.\
+- The gradient is a 2D array that has the same shape as the label. As a standard,\
+  initialize the gradient as an array of scalar ones and then broadcast it to the shape label.
+
 Run backward from loss to each layer up to input_layer.\
 weight will be updated immediately when running MLP::backward.
 
@@ -161,6 +300,20 @@ f = activation function
 
 `d_L/d_bias` In the case of batch > 1, broadcasting can be used, so when going backward it requires summation between batches.
 
+## predict
+use the `MLP::predict` method
+```rs
+    pub fn predict<F, Repr>(&self, input: &ArrayBase<Repr, Dim<[usize; 2]>, F>) -> Array2<F>
+    where
+        //...
+    {
+        //...
+    }
+```
+accept input in the form of a 2D array.
+
+This method will run a flow similar to `MLP::forward`, but without any additional steps such as storing all outputs of each layer operation and not running `loss` operations.
+
 ## Optimizer
 The optimizer can be selected via a type that implements the `Optimizer` trait.,\
 initialize the Optimizer using a type that implements the `OptimizerInit` trait
@@ -172,3 +325,45 @@ weight_n_new = optimizer_n(weight_n_old, gradient)
 NOTE:
 The calculations in `optimizer n` depend on the optimization method chosen during initialization.
 ```
+
+## Save_params
+use the `MLP::save_params(&self, path: &str)` method.
+
+Saving parameters using `serde_json`. Parameters are stored in json format.\
+Requires `path` as the location and name of the file that will store the parameters.
+
+### into save params
+use the `MLP::into_save_params(self, path: &str)` method.
+
+function is the same as `MLP::save_params(&self, path: &str)`.\
+The difference is that this method will consume itself and not clone each parameter during the saving process.
+
+## load_params
+gunakan method `MLP::load_params(path: &str, loss_fn, optimizer_init)`\
+loss_fn dan optimizer_init adalah Generic Type.
+```rs
+pub fn load_params<F, OptimInit>(
+        path: &str,
+        loss_fn: LossFn,
+        optimizer_init: OptimInit,
+    ) -> Result<Self, TolenarErr>
+    where
+        LossFn: LossFnState<Array2<F>>,
+        OptimInit: OptimizerInit<Array2<F>, F, Optim = Optim>,
+        F: Serialize + DeserializeOwned,
+    {
+        //...
+    }
+```
+
+will initialize the MLP based on the parameters read in the path.\
+Make sure the parameters read can be deserialized to `MLPParamsSaved` and have the same structure as when the parameters were saved.\
+
+### Loss
+Loss function can be selected through the type that implements it.
+- LossFnState trait (used when initializing MLP using `MLP::new()`).
+- LossFnForward (especially for the forward phase case).
+- LossFnBackward (especially for backward phase).
+- 
+### optimizer_init
+requires a type that implements the `OptimizerInit` trait.

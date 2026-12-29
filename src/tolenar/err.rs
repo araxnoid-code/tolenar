@@ -1,6 +1,5 @@
-use std::array::TryFromSliceError;
-
 use ndarray_rand::rand_distr::NormalError;
+use std::array::TryFromSliceError;
 
 #[derive(Debug)]
 pub enum TolenarErr {
@@ -9,8 +8,12 @@ pub enum TolenarErr {
     Loss(String),
 
     // std
-    StdTryFromSliceError(String, TryFromSliceError),
+    StdTryFromSliceErr(String, TryFromSliceError),
+    StdReadWriteErr(String, std::io::Error),
 
     // NDArray
-    NDArrayNormalError(String, NormalError),
+    NDArrayNormalErr(String, NormalError),
+
+    // serde_json
+    SerdeJsonErr(String, serde_json::Error),
 }

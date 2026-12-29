@@ -1,6 +1,6 @@
 use crate::{
-    LossFnBackward, LossFnForward, LossFnState, MLPActivationFn, MLPForwardOutput, MLPTrainCfg,
-    MLPWeightInit, Optimizer, OptimizerInit, TolenarErr, relu, relu_backward, sigmoid,
+    LossFnBackward, LossFnForward, LossFnState, MLPActivationFn, MLPForwardOutput, MLPParamsSaved,
+    MLPTrainCfg, MLPWeightInit, Optimizer, OptimizerInit, TolenarErr, relu, relu_backward, sigmoid,
     sigmoid_backward_post_activate, softmax, softmax_backward_post_activate,
 };
 use ndarray::{Array2, ArrayBase, ArrayView2, Axis, Data, Dim, Dimension, RawData, linalg::Dot};
@@ -10,9 +10,11 @@ use ndarray_rand::{
     rand_distr::{Distribution, Normal, StandardNormal},
 };
 use num_traits::Float;
+use serde::{Serialize, de::DeserializeOwned};
 use std::{
-    array::{self, TryFromSliceError},
+    array::TryFromSliceError,
     fmt::Display,
+    fs,
     ops::{Deref, DerefMut},
 };
 
@@ -39,10 +41,10 @@ use std::{
 /// ## Optimizer
 /// The optimizer can be selected via a type that implements the `Optimizer` trait.,\
 /// initialize the Optimizer using a type that implements the `OptimizerInit` trait
-pub struct MLP<Optim, LossFn, const N: usize> {
+pub struct MLP<Optim, LossFn> {
     // INPUT
     pub input_size: (usize, usize, MLPWeightInit, MLPActivationFn),
-    pub hidden_size: [(usize, usize, MLPWeightInit, MLPActivationFn); N],
+    pub hidden_size: Vec<(usize, usize, MLPWeightInit, MLPActivationFn)>,
     pub output_size: (usize, usize, MLPWeightInit, MLPActivationFn),
 
     // LOSS
@@ -51,13 +53,13 @@ pub struct MLP<Optim, LossFn, const N: usize> {
     // WEIGHT
     pub input_weight: Optim,
     pub input_bias: Optim,
-    pub hidden_weights: [Optim; N],
-    pub hidden_bias: [Optim; N],
+    pub hidden_weights: Vec<Optim>,
+    pub hidden_bias: Vec<Optim>,
     pub output_weight: Optim,
     pub output_bias: Optim,
 }
 
-impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
+impl<Optim, LossFn> MLP<Optim, LossFn> {
     /// # MLP::new
     /// MLP initialization
     ///
@@ -72,7 +74,7 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
     ///
     /// ## hidden_size
     /// initialize hidden_layer as many as N.\
-    /// requires an array, the size of the array (N) will be the number of hidden_layers:\
+    /// requires an vector, the length of the vector will be the number of hidden_layers:\
     /// (in_features: usize, out_features: usize, `MLPWeightInit`, `MLPActivationFn`)
     ///
     /// will initialize a 2D weight of size [in_features, out_features] based on `MLPWeightInit`.\
@@ -101,12 +103,12 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
     /// used for rng in weight initialization,
     pub fn new<F, OptimInit>(
         input_size: (usize, usize, MLPWeightInit, MLPActivationFn),
-        hidden_size: [(usize, usize, MLPWeightInit, MLPActivationFn); N],
+        hidden_size: Vec<(usize, usize, MLPWeightInit, MLPActivationFn)>,
         output_size: (usize, usize, MLPWeightInit, MLPActivationFn),
         loss_fn: LossFn,
         optimizer_init: OptimInit,
         seed: u64,
-    ) -> Result<MLP<Optim, LossFn, N>, TolenarErr>
+    ) -> Result<MLP<Optim, LossFn>, TolenarErr>
     where
         LossFn: LossFnState<Array2<F>>,
         OptimInit: OptimizerInit<Array2<F>, F, Optim = Optim>,
@@ -119,7 +121,7 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
         let input_weight = optimizer_init.new_optim(Array2::random_using(
             (input_size.0, input_size.1),
             Normal::new(F::zero(), std_dev).map_err(|err| {
-                TolenarErr::NDArrayNormalError(
+                TolenarErr::NDArrayNormalErr(
                     String::from("MLP::new. External Library (ndarray_rand) err"),
                     err,
                 )
@@ -133,7 +135,7 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
         let output_weight = optimizer_init.new_optim(Array2::random_using(
             (output_size.0, output_size.1),
             Normal::new(F::zero(), std_dev).map_err(|err| {
-                TolenarErr::NDArrayNormalError(
+                TolenarErr::NDArrayNormalErr(
                     String::from("MLP::new. External Library (ndarray_rand) err"),
                     err,
                 )
@@ -142,24 +144,26 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
         ));
         let output_bias = optimizer_init.new_optim(Array2::<F>::zeros([1, output_size.1]));
 
-        let hidden_weights: [Optim; N] = array::from_fn(|i| {
-            let size = &hidden_size[i];
-            let std_dev = size
-                .2
-                .std_dev::<F>(size.0, size.1)
-                .expect("MLP::new. MLPAWeightInit::std_dev error");
+        let mut hidden_weights = Vec::with_capacity(hidden_size.len());
+        let mut hidden_bias = Vec::with_capacity(hidden_size.len());
+        for size in hidden_size.iter() {
+            let std_dev = size.2.std_dev::<F>(size.0, size.1)?;
 
-            optimizer_init.new_optim(Array2::random_using(
+            let weight = optimizer_init.new_optim(Array2::random_using(
                 (size.0, size.1),
-                Normal::new(F::zero(), std_dev)
-                    .expect("MLP::new. External Library (ndarray_rand) err"),
+                Normal::new(F::zero(), std_dev).map_err(|err| {
+                    TolenarErr::NDArrayNormalErr(
+                        String::from("MLP::new. External Library (ndarray_rand) err"),
+                        err,
+                    )
+                })?,
                 &mut rng,
-            ))
-        });
-        let hidden_bias: [Optim; N] = array::from_fn(|i| {
-            let size = &hidden_size[i];
-            optimizer_init.new_optim(Array2::<F>::zeros([1, size.1]))
-        });
+            ));
+            let bias = optimizer_init.new_optim(Array2::<F>::zeros([1, size.1]));
+
+            hidden_weights.push(weight);
+            hidden_bias.push(bias);
+        }
 
         Ok(Self {
             input_size,
@@ -655,7 +659,7 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
                     .shape()
                     .try_into()
                     .map_err(|err: TryFromSliceError| {
-                        TolenarErr::StdTryFromSliceError(
+                        TolenarErr::StdTryFromSliceErr(
                             format!(
                                 "MLP::train. Cannot cast {:?} to [usize;2]",
                                 mlp_forward.output_layer.shape()
@@ -676,6 +680,165 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
         Ok(())
     }
 
+    /// ## save_params
+    /// Saving parameters using `serde_json`. Parameters are stored in json format.\
+    /// Requires `path` as the location and name of the file that will store the parameters.
+    pub fn save_params<F>(&self, path: &str) -> Result<(), TolenarErr>
+    where
+        Optim: Into<Array2<F>> + Clone,
+        F: Serialize,
+    {
+        let mlp_param_saved = MLPParamsSaved {
+            input_size: self.input_size.clone(),
+            hidden_size: self.hidden_size.clone(),
+            output_size: self.output_size.clone(),
+            // PARAMS
+            input_weight: self.input_weight.clone().into(),
+            input_bias: self.input_bias.clone().into(),
+            hidden_weights: self
+                .hidden_weights
+                .clone()
+                .into_iter()
+                .map(|weight| weight.into())
+                .collect::<Vec<Array2<F>>>(),
+            hidden_bias: self
+                .hidden_bias
+                .clone()
+                .into_iter()
+                .map(|bias| bias.into())
+                .collect::<Vec<Array2<F>>>(),
+            output_weight: self.output_weight.clone().into(),
+            output_bias: self.output_bias.clone().into(),
+        };
+
+        let serialize = serde_json::to_string(&mlp_param_saved).map_err(|err| {
+            TolenarErr::SerdeJsonErr(
+                String::from("MLP::save_params. serde_json err, Failed to serialize."),
+                err,
+            )
+        })?;
+
+        std::fs::write(path, serialize).map_err(|err| {
+            TolenarErr::StdReadWriteErr(
+                String::from("MLP::save_params. fs::write err, failed to write json."),
+                err,
+            )
+        })?;
+
+        Ok(())
+    }
+
+    /// ## into_save_params
+    /// Saving parameters using `serde_json`. Parameters are stored in json format.\
+    /// Will consume self and not use `clone` in the process of storing parameters.\
+    /// Requires `path` as the location and name of the file that will store the parameters.
+    pub fn into_save_params<F>(self, path: &str) -> Result<(), TolenarErr>
+    where
+        Optim: Into<Array2<F>>,
+        F: Serialize,
+    {
+        let mlp_param_saved = MLPParamsSaved {
+            input_size: self.input_size,
+            hidden_size: self.hidden_size,
+            output_size: self.output_size,
+            // PARAMS
+            input_weight: self.input_weight.into(),
+            input_bias: self.input_bias.into(),
+            hidden_weights: self
+                .hidden_weights
+                .into_iter()
+                .map(|weight| weight.into())
+                .collect::<Vec<Array2<F>>>(),
+            hidden_bias: self
+                .hidden_bias
+                .into_iter()
+                .map(|bias| bias.into())
+                .collect::<Vec<Array2<F>>>(),
+            output_weight: self.output_weight.into(),
+            output_bias: self.output_bias.into(),
+        };
+
+        let serialize = serde_json::to_string(&mlp_param_saved).map_err(|err| {
+            TolenarErr::SerdeJsonErr(
+                String::from("MLP::save_params. serde_json err, Failed to serialize."),
+                err,
+            )
+        })?;
+
+        std::fs::write(path, serialize).map_err(|err| {
+            TolenarErr::StdReadWriteErr(
+                String::from("MLP::save_params. fs::write err, failed to write json."),
+                err,
+            )
+        })?;
+
+        Ok(())
+    }
+
+    /// # load_params
+    /// will initialize the MLP based on the parameters read in the path.\
+    /// Make sure the parameters read can be deserialized to `MLPParamsSaved` and have the same structure as when the parameters were saved.\
+    ///
+    /// ## Loss
+    /// Loss function can be selected through the type that implements it.
+    /// - LossFnState trait (used when initializing MLP using `MLP::new()`).
+    /// - LossFnForward (especially for the forward phase case).
+    /// - LossFnBackward (especially for backward phase).
+    ///
+    /// ## optimizer_init
+    /// requires a type that implements the `OptimizerInit` trait.
+    pub fn load_params<F, OptimInit>(
+        path: &str,
+        loss_fn: LossFn,
+        optimizer_init: OptimInit,
+    ) -> Result<Self, TolenarErr>
+    where
+        LossFn: LossFnState<Array2<F>>,
+        OptimInit: OptimizerInit<Array2<F>, F, Optim = Optim>,
+        F: Serialize + DeserializeOwned,
+    {
+        let json = fs::read_to_string(path).map_err(|err| {
+            TolenarErr::StdReadWriteErr(format!("MLP::load_params. Failed to read {path}"), err)
+        })?;
+
+        let params = serde_json::from_str::<MLPParamsSaved<F>>(&json).map_err(|err| {
+            TolenarErr::SerdeJsonErr(
+                format!("MLP::load_params. serde_json err. Failed to deserialize on params {path}"),
+                err,
+            )
+        })?;
+
+        let input_weight = optimizer_init.new_optim(params.input_weight);
+        let input_bias = optimizer_init.new_optim(params.input_bias);
+        let hidden_weights = params
+            .hidden_weights
+            .into_iter()
+            .map(|weight| optimizer_init.new_optim(weight))
+            .collect::<Vec<Optim>>();
+        let hidden_bias = params
+            .hidden_bias
+            .into_iter()
+            .map(|weight| optimizer_init.new_optim(weight))
+            .collect::<Vec<Optim>>();
+        let output_weight = optimizer_init.new_optim(params.output_weight);
+        let output_bias = optimizer_init.new_optim(params.output_bias);
+
+        Ok(Self {
+            input_size: params.input_size,
+            hidden_size: params.hidden_size,
+            output_size: params.output_size,
+            // PARAMS
+            input_weight,
+            input_bias,
+            hidden_weights,
+            hidden_bias,
+            output_weight,
+            output_bias,
+            loss_fn,
+        })
+    }
+
+    /// function helper to run the function activation layer when forward.
     fn activation_layer_forward<F>(array: &mut Array2<F>, activation: &MLPActivationFn)
     where
         F: Float + 'static,
@@ -694,6 +857,7 @@ impl<Optim, LossFn, const N: usize> MLP<Optim, LossFn, N> {
         }
     }
 
+    /// function helper to run the function activation layer when backward.
     fn activation_layer_backward<F>(
         array: &Array2<F>,
         gradient: &mut Array2<F>,
