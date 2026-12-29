@@ -2,7 +2,7 @@
 A deep learning model that allows the creation of input layers and output layers as well as `n` hidden layers.
 
 ## Initialization `new`
-menggunakan method `MLP::new`, dengan parameters di bawah ini:
+using the `MLP::new` method, with the parameters below:
 ```rs
     pub fn new<F, OptimInit>(
         input_size: (usize, usize, MLPWeightInit, MLPActivationFn),
@@ -204,7 +204,7 @@ The calculation of `Loss` depends on the loss method selected during initializat
 ```
 
 ## Layer (backward phase)
-menggunakan method `MLP::backward()`.
+using the `MLP::backward()` method.
 ```rs
     pub fn backward<F, ReprI, ReprL, ReprG>(
         &mut self,
@@ -219,8 +219,8 @@ menggunakan method `MLP::backward()`.
         //...
     }
 ```
-- memerlukan `MLPForwardOutput` yang di dapatkan dari output method `MLP::forward`.\
-- input dan label merupakan array 2D, input dan label yang sama saat forward.\
+- requires `MLP Forward Output` which is obtained from the output method `MLP::forward`.\
+- input and label are 2D arrays, the same input and label when forward.\
 - The gradient is a 2D array that has the same shape as the label. As a standard,\
   initialize the gradient as an array of scalar ones and then broadcast it to the shape label.
 
@@ -313,6 +313,35 @@ use the `MLP::predict` method
 accept input in the form of a 2D array.
 
 This method will run a flow similar to `MLP::forward`, but without any additional steps such as storing all outputs of each layer operation and not running `loss` operations.
+
+## Train
+use `MLP::train` method:
+```rs
+    pub fn train<ReprI, ReprL, F>(
+        &mut self,
+        input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
+        label: &ArrayBase<ReprL, Dim<[usize; 2]>, F>,
+        epoch: usize,
+        mut train_cfg: MLPTrainCfg<F>,
+    ) -> Result<(), TolenarErr>
+    where
+        //...
+    {
+        //...
+    }
+```
+Executes MLP::forward and MLP::backward in the specified standard flow.
+```md
+forward & validation (loss) <------
+          ||                      | (repeated as many epochs)
+          \/                      |
+backward & optimization (optim) ---
+```
+
+Requires 2D `input` to be processed into predictions by the layer and 2D `label` as actual data to measure the model's prediction error.
+
+### train_cfg
+`MLPTrainCfg` merupakan struct yang memiliki opsi konfigurasi.
 
 ## Optimizer
 The optimizer can be selected via a type that implements the `Optimizer` trait.,\
