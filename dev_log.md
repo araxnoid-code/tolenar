@@ -6,3 +6,12 @@ _30 Dec 2026_
   - gelu_with_erf_cache
   - gelu_backward
   - gelu_backward_with_erf_cache
+
+_31 Dec 2026_
+- Added `WeightInit` trait which is used to define and initialize the weight Init method.
+  - for now only `HeInInit`
+
+- ResMLP development process on model/res_mlp
+  - development of the main structure and its sub layers
+  - forward creation process
+  - Each layer and sublayer already has a new method and already has a weight initialization process.

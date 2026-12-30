@@ -13,4 +13,7 @@ pub use optimizer::*;
 mod util;
 pub use util::*;
 
+mod weight_init;
+pub use weight_init::*;
+
 pub use ndarray;
