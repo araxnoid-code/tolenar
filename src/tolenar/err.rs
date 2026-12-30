@@ -6,12 +6,14 @@ pub enum TolenarErr {
     Utilities(String),
     Model(String),
     Loss(String),
+    Activation(String),
 
     // std
     StdTryFromSliceErr(String, TryFromSliceError),
     StdReadWriteErr(String, std::io::Error),
 
     // NDArray
+    NDArrayShapeErr(String, ndarray::ShapeError),
     NDArrayNormalErr(String, NormalError),
 
     // serde_json

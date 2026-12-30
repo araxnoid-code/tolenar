@@ -10,5 +10,6 @@ path = "src/tolenar/mod.rs"
 ndarray = { version = "0.17.2", features = ["serde"] }
 ndarray-rand = "0.16.0"
 num-traits = "0.2.19"
+scirs2-special = "0.6.8"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
