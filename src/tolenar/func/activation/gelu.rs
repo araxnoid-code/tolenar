@@ -27,7 +27,7 @@ where
     Ok(Zip::from(input).map_collect(|x| (*x * two_recip) * (one + erf(*x * sqrt_recip))))
 }
 
-/// # Gelu (Gaussian Error Linear Unit) And erf
+/// # Gelu (Gaussian Error Linear Unit) with erf
 /// Gives output (Gelu(x), erf(x/sqrt(2))).
 /// ```md
 /// Gelu(x) = x * cdf(x)
