@@ -46,7 +46,7 @@ impl<Optim, F> CrossChannelSubLayer<Optim, F> {
     {
         // AFFINE 1
         let affine_1_alpha = optimizer_init.new_optim(Array2::ones([1, dimension]));
-        let affine_1_beta = optimizer_init.new_optim(Array2::ones([1, dimension]));
+        let affine_1_beta = optimizer_init.new_optim(Array2::zeros([1, dimension]));
 
         // LINEAR 1
         let mean = weight_init.mean()?;
@@ -85,7 +85,7 @@ impl<Optim, F> CrossChannelSubLayer<Optim, F> {
 
         // AFFINE 2
         let affine_2_alpha = optimizer_init.new_optim(Array2::ones([1, dimension]));
-        let affine_2_beta = optimizer_init.new_optim(Array2::ones([1, dimension]));
+        let affine_2_beta = optimizer_init.new_optim(Array2::zeros([1, dimension]));
 
         let sub_layer = Self {
             affine_1_alpha,

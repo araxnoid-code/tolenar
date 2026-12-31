@@ -13,6 +13,7 @@ fn main() {
     let permute = reshape.permuted_axes([1, 3, 0, 2, 4]);
     let reshape = permute.to_shape([4, 27]).unwrap();
 
-    let res_mlp = ResMlp::new(27, 3, 8, HeInInit, SgdInit::new(0.01), 1, 42).unwrap();
-    res_mlp.forward(&reshape);
+    let mut res_mlp = ResMlp::new(27, 2, 4, 8, HeInInit, SgdInit::new(0.01), 1, 42).unwrap();
+    let output = res_mlp.forward(&reshape).unwrap();
+    println!("{}", output);
 }

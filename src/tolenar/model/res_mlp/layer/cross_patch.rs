@@ -40,7 +40,7 @@ impl<Optim> CrossPatchSubLayer<Optim> {
     {
         // AFFINE 1
         let affine_1_alpha = optimizer_init.new_optim(Array2::ones([1, dimension]));
-        let affine_1_beta = optimizer_init.new_optim(Array2::ones([1, dimension]));
+        let affine_1_beta = optimizer_init.new_optim(Array2::zeros([1, dimension]));
 
         // LINEAR
         let mean = weight_init.mean()?;
@@ -62,7 +62,7 @@ impl<Optim> CrossPatchSubLayer<Optim> {
 
         // AFFINE 2
         let affine_2_alpha = optimizer_init.new_optim(Array2::ones([1, dimension]));
-        let affine_2_beta = optimizer_init.new_optim(Array2::ones([1, dimension]));
+        let affine_2_beta = optimizer_init.new_optim(Array2::zeros([1, dimension]));
 
         let sub_layer = Self {
             affine_1_alpha,
@@ -82,14 +82,13 @@ impl<Optim> CrossPatchSubLayer<Optim> {
         Optim: Deref<Target = Array2<F>>,
         ReprI: RawData<Elem = F>,
         for<'a> &'a ArrayBase<ReprI, Dim<[usize; 2]>, F>: Mul<&'a Array2<F>, Output = Array2<F>>,
-        Array2<F>: Dot<Array2<F>>,
-        for<'a> ArrayView2<'a, F>: Mul<&'a Array2<F>, Output = Array2<F>>,
+        for<'a> &'a ArrayView2<'a, F>: Mul<&'a Array2<F>, Output = Array2<F>>,
         for<'a> Array2<F>: Add<&'a ArrayBase<ReprI, Dim<[usize; 2]>, F>, Output = Array2<F>>
             + Add<&'a Array2<F>, Output = Array2<F>>,
     {
         let affine_1 = input * self.affine_1_alpha.deref() + self.affine_1_beta.deref();
         let linear = affine_1.t().dot(self.weight.deref()) + self.bias.deref();
-        let affine_2 = linear.t() * self.affine_2_alpha.deref() + self.affine_2_beta.deref();
+        let affine_2 = linear.t().mul(self.affine_2_alpha.deref()) + self.affine_2_beta.deref();
         let residual = affine_2.add(input);
 
         residual

@@ -15,3 +15,7 @@ _31 Dec 2026_
   - development of the main structure and its sub layers
   - forward creation process
   - Each layer and sublayer already has a new method and already has a weight initialization process.
+
+_31 Dec 2026_
+- Completed code forward for ResMLP.
+  - Fixed other bugs in ResMLP and its sub layers.
