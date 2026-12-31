@@ -19,3 +19,7 @@ _31 Dec 2026_
 _31 Dec 2026_
 - Completed code forward for ResMLP.
   - Fixed other bugs in ResMLP and its sub layers.
+
+_31 Dec 2026_
+- ResMLP::backward. has designed backpropagation on the output layer, hidden layers (cross-patch, and cross-channel) and embedding follows.
+- Added CrossChannelSubLayer::backward.

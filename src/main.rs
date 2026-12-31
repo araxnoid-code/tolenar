@@ -1,19 +1,28 @@
-use ndarray::{Array1, Array2, Array3, Array4, ArrayView3, ArrayView4, Axis};
-use tolenar::{HeInInit, ResMlp, SgdInit};
+use std::ops::Mul;
+
+use ndarray::{Array2, Array3};
+use tolenar::{HeInInit, MSELoss, ResMlp, SgdInit};
 
 fn main() {
-    let shape = [3, 6, 6];
+    let shape = [6, 6];
     let vector = (1..=shape.iter().product())
         .map(|x| x as f32)
         .collect::<Vec<f32>>();
-    let dataset = Array3::<f32>::from_shape_vec(shape, vector).unwrap();
+    let dataset = Array2::<f32>::from_shape_vec(shape, vector).unwrap();
     println!("{}", dataset);
 
-    let reshape = dataset.to_shape([3, 2, 3, 2, 3]).unwrap();
-    let permute = reshape.permuted_axes([1, 3, 0, 2, 4]);
+    let reshape = dataset.to_shape([3, 2, 6]).unwrap();
+    println!("{}", reshape);
+    let permute = reshape.permuted_axes([2, 0, 1]);
+    println!("{}", permute);
+
+    // permute.mul(10.);
     let reshape = permute.to_shape([4, 27]).unwrap();
 
-    let mut res_mlp = ResMlp::new(27, 2, 4, 8, HeInInit, SgdInit::new(0.01), 1, 42).unwrap();
-    let output = res_mlp.forward(&reshape).unwrap();
-    println!("{}", output);
+    let label = Array2::<f32>::ones([1, 2]);
+
+    let mut res_mlp =
+        ResMlp::new(27, 2, 4, 8, HeInInit, MSELoss, SgdInit::new(0.01), 3, 42).unwrap();
+    let output = res_mlp.forward(&reshape, &label).unwrap();
+    // println!("{}", output);
 }

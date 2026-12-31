@@ -1,25 +1,25 @@
 use std::ops::{Add, Deref, Mul};
 
 use crate::{CrossChannelSubLayer, CrossPatchSubLayer, OptimizerInit, TolenarErr, WeightInit};
-use ndarray::{Array2, ArrayBase, ArrayView2, Dim, OwnedRepr, RawData, linalg::Dot};
+use ndarray::{Array2, ArrayBase, Dim, OwnedRepr, RawData, linalg::Dot};
 use ndarray_rand::{
     rand::rngs::SmallRng,
     rand_distr::{Distribution, StandardNormal},
 };
 use num_traits::{Float, FromPrimitive};
-pub struct ResMlpLayer<F, Optim> {
+pub struct ResMlpLayer<Optim> {
     pub cross_patch: CrossPatchSubLayer<Optim>,
-    pub cross_channel: CrossChannelSubLayer<Optim, F>,
+    pub cross_channel: CrossChannelSubLayer<Optim>,
 }
 
-impl<F, Optim> ResMlpLayer<F, Optim> {
-    pub fn new<WInit, OptimInit>(
+impl<Optim> ResMlpLayer<Optim> {
+    pub fn new<F, WInit, OptimInit>(
         dimension: usize,
         total_patch: usize,
         weight_init: &WInit,
         optimizer_init: &OptimInit,
         rng: &mut SmallRng,
-    ) -> Result<ResMlpLayer<F, Optim>, TolenarErr>
+    ) -> Result<ResMlpLayer<Optim>, TolenarErr>
     where
         F: Float,
         StandardNormal: Distribution<F>,
@@ -36,7 +36,7 @@ impl<F, Optim> ResMlpLayer<F, Optim> {
         })
     }
 
-    pub fn forward<ReprI>(
+    pub fn forward<F, ReprI>(
         &mut self,
         input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
     ) -> Result<ArrayBase<OwnedRepr<F>, Dim<[usize; 2]>, F>, TolenarErr>
@@ -51,8 +51,11 @@ impl<F, Optim> ResMlpLayer<F, Optim> {
     {
         let cross_patch = self.cross_patch.forward(input);
 
-        let cross_channel = self.cross_channel.forward::<OwnedRepr<F>>(&cross_patch)?;
+        let cross_channel = self
+            .cross_channel
+            .forward::<F, OwnedRepr<F>>(&cross_patch)?;
 
-        Ok(cross_channel)
+        panic!()
+        // Ok(cross_channel)
     }
 }
