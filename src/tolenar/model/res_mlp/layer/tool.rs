@@ -8,3 +8,10 @@ pub struct CrossChannelForwardOutput<F> {
     pub affine_2_out: Array2<F>,
     pub output: Array2<F>,
 }
+
+pub struct CrossPatchForwardOutput<F> {
+    pub affine_1_out: Array2<F>,
+    pub linear: Array2<F>,
+    pub affine_2_out: Array2<F>,
+    pub output: Array2<F>,
+}

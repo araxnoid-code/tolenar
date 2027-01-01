@@ -48,12 +48,13 @@ impl<Optim> ResMlpLayer<Optim> {
         for<'a> Array2<F>: Add<&'a ArrayBase<ReprI, Dim<[usize; 2]>, F>, Output = Array2<F>>
             + Add<&'a Array2<F>, Output = Array2<F>>
             + Dot<Array2<F>, Output = Array2<F>>,
+        for<'a> &'a Array2<F>: Add<&'a ArrayBase<ReprI, Dim<[usize; 2]>, F>, Output = Array2<F>>,
     {
         let cross_patch = self.cross_patch.forward(input);
 
         let cross_channel = self
             .cross_channel
-            .forward::<F, OwnedRepr<F>>(&cross_patch)?;
+            .forward::<F, OwnedRepr<F>>(&cross_patch.output)?;
 
         panic!()
         // Ok(cross_channel)
