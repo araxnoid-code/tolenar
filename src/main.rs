@@ -1,6 +1,6 @@
-use std::ops::Mul;
+use std::ops::{Deref, Mul};
 
-use ndarray::{Array2, Array3};
+use ndarray::{Array2, Array3, ArrayRef2, ArrayView, ArrayView2};
 use tolenar::{HeInInit, MSELoss, ResMlp, SgdInit};
 
 fn main() {
@@ -24,5 +24,16 @@ fn main() {
     let mut res_mlp =
         ResMlp::new(27, 2, 4, 8, HeInInit, MSELoss, SgdInit::new(0.01), 3, 42).unwrap();
     let output = res_mlp.forward(&reshape, &label).unwrap();
-    // println!("{}", output);
+
+    //
+    // reshape.t().mul(label);
+    // let a = reshape.t();
+    // let d: &ArrayRef2<f32> = a.deref();
+
+    //
+
+    let a = Array2::<f32>::zeros([2, 2]);
+    res_mlp.backward(output, &reshape, &label, &a);
 }
+
+// impl Mul<ArrayView2<'_, f32>> for Array2<f32> {}

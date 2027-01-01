@@ -49,7 +49,7 @@ where
 {
     let one = F::one();
     let two = F::from(2).ok_or(TolenarErr::Activation(String::from(
-        "gelu_and_erf. failed to cast 2 to F",
+        "gelu_with_erf_cache. failed to cast 2 to F",
     )))?;
     let two_recip = two.recip();
     let sqrt_recip = two.sqrt().recip();

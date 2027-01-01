@@ -15,3 +15,8 @@ pub struct CrossPatchForwardOutput<F> {
     pub affine_2_out: Array2<F>,
     pub output: Array2<F>,
 }
+
+pub struct ResMLPLayerForwardOutput<F> {
+    pub cross_patch_forward_output: CrossPatchForwardOutput<F>,
+    pub cross_channel_forward_output: CrossChannelForwardOutput<F>,
+}

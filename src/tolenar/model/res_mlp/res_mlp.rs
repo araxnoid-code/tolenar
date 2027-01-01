@@ -1,19 +1,21 @@
-use std::{
-    fmt::Display,
-    ops::{Deref, Mul},
-};
-
 use crate::{
-    LossFnBackward, LossFnForward, LossFnState, Optimizer, OptimizerInit, ResMLPForwardOutput,
-    ResMlpLayer, TolenarErr, WeightInit,
+    FloatPI, LossFnBackward, LossFnForward, LossFnState, Optimizer, OptimizerInit,
+    ResMLPForwardOutput, ResMLPLayerForwardOutput, ResMlpLayer, TolenarErr, WeightInit,
 };
-use ndarray::{Array, Array2, ArrayBase, Axis, Dim, RawData, ScalarOperand, linalg::Dot};
+use ndarray::{
+    Array2, ArrayBase, ArrayRef2, ArrayView2, Axis, Dim, OwnedRepr, RawData, ScalarOperand,
+    ViewRepr, linalg::Dot,
+};
 use ndarray_rand::{
     RandomExt,
     rand::{SeedableRng, rngs::SmallRng},
     rand_distr::{Distribution, Normal, StandardNormal},
 };
 use num_traits::{Float, FromPrimitive};
+use std::{
+    fmt::Display,
+    ops::{Deref, Mul},
+};
 
 pub struct ResMlp<Optim, LossFn> {
     // HEADER
@@ -133,22 +135,36 @@ impl<Optim, LossFn> ResMlp<Optim, LossFn> {
         let embedding = input.dot(&self.weight_1) + self.bias_1.deref();
 
         // LAYER
-        let mut hidden_layer = Vec::with_capacity(self.layers.len());
+        let mut hidden_layer: Vec<Option<ResMLPLayerForwardOutput<F>>> =
+            Vec::with_capacity(self.layers.len());
         for layer in &mut self.layers {
-            let x = if let Some(input) = hidden_layer.last() {
-                input
-            } else {
-                &embedding
-            };
+            let output = if let Some(input) = hidden_layer.last() {
+                let input = &input.as_ref()
+                    .ok_or(TolenarErr::Model(String::from(
+                        "ResMLP::forward. hidden layer Failed to access previous hidden layer output",
+                    )))?
+                    .cross_channel_forward_output
+                    .output;
 
-            let output = layer.forward(x)?;
-            hidden_layer.push(output);
+                layer.forward(&input)?
+            } else {
+                layer.forward(&embedding)?
+            };
+            hidden_layer.push(Some(output));
         }
 
         // AVG POOL
-        let layer_output = hidden_layer.last().ok_or(TolenarErr::Model(String::from(
-            "ResMLP::forward. ResMLP layer has no output",
-        )))?;
+        let layer_output = &hidden_layer
+            .last()
+            .ok_or(TolenarErr::Model(String::from(
+                "ResMLP::forward. ResMLP layer has no output",
+            )))?
+            .as_ref()
+            .ok_or(TolenarErr::Model(String::from(
+                "ResMLP::forward. the last hidden layer has a value of None",
+            )))?
+            .cross_channel_forward_output
+            .output;
 
         let pooling = layer_output
             .mean_axis(Axis(0))
@@ -181,11 +197,13 @@ impl<Optim, LossFn> ResMlp<Optim, LossFn> {
         gradient: &ArrayBase<ReprG, Dim<[usize; 2]>, F>,
     ) -> Result<(), TolenarErr>
     where
-        F: Float + Display + FromPrimitive + ScalarOperand + 'static,
+        F: Float + Display + FromPrimitive + ScalarOperand + FloatPI + 'static,
         ReprI: RawData<Elem = F>,
         ReprL: RawData<Elem = F>,
         ReprG: RawData<Elem = F>,
-        Optim: Deref<Target = Array2<F>> + Optimizer<Array2<F>>,
+        ArrayBase<ReprI, Dim<[usize; 2]>, F>: Deref<Target = ArrayRef2<F>>,
+        for<'a> Optim:
+            Deref<Target = Array2<F>> + Optimizer<Array2<F>> + Optimizer<ArrayView2<'a, F>>,
         LossFn: LossFnBackward<
                 ArrayBase<ReprL, Dim<[usize; 2]>, F>,
                 Array2<F>,
@@ -196,7 +214,7 @@ impl<Optim, LossFn> ResMlp<Optim, LossFn> {
         let ResMLPForwardOutput {
             loss: _loss,
             embedding,
-            hidden_layer,
+            mut hidden_layer,
             pooling,
             output_layer,
         } = res_mlp_forward_output;
@@ -221,8 +239,8 @@ impl<Optim, LossFn> ResMlp<Optim, LossFn> {
             )))?
             .recip();
 
-        let hidden_gradient = (&pooling_gradient)
-            .mul(total_patch_recip)
+        let hidden_grad = &pooling_gradient * total_patch_recip;
+        let hidden_gradient = hidden_grad
             .broadcast([self.total_patch, self.dimension])
             .ok_or(
                 TolenarErr::Model(
@@ -231,10 +249,61 @@ impl<Optim, LossFn> ResMlp<Optim, LossFn> {
             )?;
         drop(pooling_gradient);
 
-        // BACKPROPOGATION HIDDEN LAYER AFTER CROSS-CHANNEL AND CROSS-PATCH BACKWARD DONE
+        let mut iteration_grad: Option<Array2<F>> = None;
+        for (i, layer) in self.layers.iter_mut().enumerate().rev() {
+            let layer_forward_output = hidden_layer
+                .get_mut(i)
+                .ok_or(TolenarErr::Model(format!(
+                    "ResMLP::backward. invalid index {i} for accessing ResMLPLayerForwardOutput",
+                )))?
+                .take()
+                .ok_or(TolenarErr::Model(format!(
+                    "ResMLP::backward. ResMLPLayerForwardOutput at index {i} is None"
+                )))?;
+
+            let input = if i == 0 {
+                &embedding
+            } else {
+                &hidden_layer
+                    .get(i - 1)
+                    .ok_or(TolenarErr::Model(format!(
+                        "ResMLP::backward. hidden layer ({i}) accesses invalid index ({}). access the previous output layer",
+                        i - 1
+                    )))?.as_ref()
+                    .ok_or(TolenarErr::Model(format!(
+                        "ResMLP::backward. hidden layer ({i}) finds None in layer ({}). access the previous output layer",
+                        i - 1
+                    )))?
+                    .cross_channel_forward_output
+                    .output
+            };
+
+            let grad = if let Some(iter_grad) = iteration_grad {
+                layer.backward::<_, _, OwnedRepr<F>>(&layer_forward_output, input, &iter_grad)?
+            } else {
+                layer.backward::<_, _, ViewRepr<&F>>(
+                    &layer_forward_output,
+                    input,
+                    &hidden_gradient,
+                )?
+            };
+
+            iteration_grad = Some(grad);
+        }
+
+        // EMBBEDDING
+        let gradient = &iteration_grad.ok_or(TolenarErr::Model(String::from(
+            "ResMLP::backward. can't continue gradient, hidden layer is empty.",
+        )))?;
+        if self.bias_1.shape() == gradient.shape() {
+            self.bias_1.optim(gradient);
+        } else {
+            self.bias_1
+                .optim(&gradient.sum_axis(Axis(0)).insert_axis(Axis(0)));
+        }
+
+        self.weight_1.optim(&input.t().dot(gradient));
 
         Ok(())
-
-        //
     }
 }

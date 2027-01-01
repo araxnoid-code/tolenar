@@ -107,7 +107,7 @@ impl<Optim> CrossPatchSubLayer<Optim> {
 
     pub fn backward<F, ReprI, ReprG>(
         &mut self,
-        cross_patch_forward_output: CrossPatchForwardOutput<F>,
+        cross_patch_forward_output: &CrossPatchForwardOutput<F>,
         input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
         gradient: &ArrayBase<ReprG, Dim<[usize; 2]>, F>,
     ) -> Array2<F>
@@ -121,20 +121,19 @@ impl<Optim> CrossPatchSubLayer<Optim> {
             + Optimizer<ArrayView2<'a, F>>
             + Optimizer<Array2<F>>,
         for<'a> &'a Array2<F>: Mul<&'a ArrayBase<ReprG, Dim<[usize; 2]>, F>, Output = Array2<F>>
-            + Mul<&'a Array2<F>, Output = Array2<F>>
             + Mul<&'a ArrayBase<ReprI, Dim<[usize; 2]>, F>, Output = Array2<F>>,
         for<'a> Array2<F>: Add<&'a ArrayBase<ReprG, Dim<[usize; 2]>, F>, Output = Array2<F>>,
-        for<'a> ArrayView2<'a, F>: Mul<&'a ArrayBase<ReprG, Dim<[usize; 2]>, F>, Output = Array2<F>>
-            + Mul<&'a ArrayBase<ReprI, Dim<[usize; 2]>, F>, Output = Array2<F>>,
+        for<'a> &'a ArrayBase<ReprG, Dim<[usize; 2]>, F>:
+            Mul<&'a ArrayView2<'a, F>, Output = Array2<F>> + Sized,
+        for<'a> &'a ArrayBase<ReprI, Dim<[usize; 2]>, F>:
+            Mul<&'a ArrayView2<'a, F>, Output = Array2<F>> + Sized,
     {
         let CrossPatchForwardOutput {
             affine_1_out,
             linear,
-            affine_2_out,
-            output,
+            affine_2_out: _,
+            output: _,
         } = cross_patch_forward_output;
-        drop(output);
-        drop(affine_2_out);
 
         // AFFINE 2
         let linear_gradient = self.affine_2_alpha.deref() * gradient;
@@ -146,7 +145,7 @@ impl<Optim> CrossPatchSubLayer<Optim> {
                 .optim(&gradient.sum_axis(Axis(0)).insert_axis(Axis(0)));
         }
 
-        let alpha_gradient = linear.t() * gradient;
+        let alpha_gradient = gradient * &linear.t();
         if self.affine_2_alpha.shape() == alpha_gradient.shape() {
             self.affine_2_alpha.optim(&alpha_gradient);
         } else {
@@ -184,7 +183,7 @@ impl<Optim> CrossPatchSubLayer<Optim> {
                 .optim(&affine_1_gradient_t.sum_axis(Axis(0)).insert_axis(Axis(0)));
         }
 
-        let alpha_gradient = affine_1_gradient_t * input;
+        let alpha_gradient = input * &affine_1_gradient_t;
         if self.affine_1_alpha.shape() == alpha_gradient.shape() {
             self.affine_1_alpha.optim(&alpha_gradient);
         } else {

@@ -141,7 +141,7 @@ impl<Optim> CrossChannelSubLayer<Optim> {
 
     pub fn backward<F, ReprI, ReprG>(
         &mut self,
-        cross_channel_forward_output: CrossChannelForwardOutput<F>,
+        cross_channel_forward_output: &CrossChannelForwardOutput<F>,
         input: &ArrayBase<ReprI, Dim<[usize; 2]>, F>,
         gradient: &ArrayBase<ReprG, Dim<[usize; 2]>, F>,
     ) -> Result<Array2<F>, TolenarErr>
@@ -164,11 +164,9 @@ impl<Optim> CrossChannelSubLayer<Optim> {
             linear_1_out,
             gelu: (gelu, erf_cache),
             linear_2_out,
-            affine_2_out,
-            output,
+            affine_2_out: _,
+            output: _,
         } = cross_channel_forward_output;
-        drop(output);
-        drop(affine_2_out);
 
         // AFFINE 2
         let linear_2_gradient = self.affine_2_alpha.deref() * gradient;
@@ -199,14 +197,11 @@ impl<Optim> CrossChannelSubLayer<Optim> {
             self.bias_2
                 .optim(&linear_2_gradient.sum_axis(Axis(0)).insert_axis(Axis(0)));
         }
-        drop(gelu);
         drop(linear_2_gradient);
 
         // GELU
         let linear_1_gradient =
-            gelu_backward_with_erf_cache(&linear_1_out, &erf_cache, &gelu_gradient)?;
-        drop(linear_1_out);
-        drop(erf_cache);
+            gelu_backward_with_erf_cache(linear_1_out, erf_cache, &gelu_gradient)?;
         drop(gelu_gradient);
 
         //  LINEAR 1
@@ -220,7 +215,6 @@ impl<Optim> CrossChannelSubLayer<Optim> {
                 .optim(&linear_1_gradient.sum_axis(Axis(0)).insert_axis(Axis(0)));
         }
         drop(linear_1_gradient);
-        drop(affine_1_out);
 
         //  AFFINE 1
         let input_gradient = (self.affine_1_alpha.deref() * &affine_1_gradient) + gradient;

@@ -26,3 +26,6 @@ _31 Dec 2026_
 
 _31 Dec 2026_
 - Added CrossPatchSubLayer::backward
+
+_1 Jan 2027_
+- Added adding a backward pass for the hidden layer in ResMLP, as well as a backward pass for the linear layer that functions as an embedding.
