@@ -1,6 +1,20 @@
-# Version 0.0.2-dev
-Development version of Tolenar.
+# Version 0.0.1
+### New Model
+- MLP (multi layer perceptron). see [README.md of MLP](./src/tolenar/model/mlp/README.md)
 
-This version is intended for development on version 0.0.2. This version is unstable and please use the previous release version.
+### New Function
+#### Activation Function
+- sigmoid
+- relu
+- softmax
 
-[see dev log](dev_log.md)
+#### Loss Function
+see [README.md off loss function](./src/tolenar/func/loss/loss_fn/README.md)
+- MSE (Mean Squered Error)
+- MAE (Mean Absolute Error)
+- CEL (Cross Entropy Loss)
+- SCEL (Softmax + Cross Entropy Loss)
+
+#### Optimizer
+see [README.md of optimizer](./src/tolenar/optimizer/README.md)
+- SGD (Stochastic Gradient Descent).
