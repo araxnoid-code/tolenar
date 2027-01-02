@@ -29,3 +29,9 @@ _31 Dec 2026_
 
 _1 Jan 2027_
 - Added adding a backward pass for the hidden layer in ResMLP, as well as a backward pass for the linear layer that functions as an embedding.
+
+_2 Jan 2027_
+- Fixed a bug in relu_backward that produced an incorrect gradient output.
+
+- Adding a testing_set directory, which will contain the testing dataset.
+  - Added binary_odd_even

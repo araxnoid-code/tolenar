@@ -31,6 +31,5 @@ where
     let zero = F::zero();
     Zip::from(input)
         .and(gradient)
-        .map_collect(|i, g| if *i <= zero { zero } else { *g });
-    Zip::from(input).map_collect(|i| if *i < zero { zero } else { *i })
+        .map_collect(|i, g| if *i <= zero { zero } else { *g })
 }
